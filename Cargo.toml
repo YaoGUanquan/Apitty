@@ -1,6 +1,6 @@
 [package]
 name = "apitty"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 description = "Local API workbench and MCP server"
 repository = "https://github.com/YaoGUanquan/Apitty"
