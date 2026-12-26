@@ -9,11 +9,13 @@ mod tests;
 
 use crate::model::{Environment, Request, RequestSummary, Run, RunSummary, SavedRequest};
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, OpenFlags, Row, Statement, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, Row, Statement, Transaction, TransactionBehavior, params};
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const HISTORY_CAP: usize = 500;
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn max_id_before(before: Option<i64>) -> i64 {
     before.map_or(i64::MAX, |id| id.saturating_sub(1))
@@ -28,7 +30,7 @@ impl Store {
         let mut db = store.connect(OpenFlags::SQLITE_OPEN_CREATE)?;
         // Lock before inspecting the schema: the UI and MCP can both be the
         // first client to start. Never initialize an unrelated SQLite file.
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let tx = store.begin_write(&mut db, BUSY_TIMEOUT)?;
         let app: i32 = tx.query_row(sql::APPLICATION_ID, [], |row| row.get(0))?;
         let mut version: i32 = tx.query_row(sql::VERSION, [], |row| row.get(0))?;
         if app == 0 && version == 0 && tx.query_row(sql::EMPTY, [], |row| row.get::<_, bool>(0))? {
@@ -52,8 +54,47 @@ impl Store {
 
     fn connect(&self, extra: OpenFlags) -> Result<Connection> {
         let db = Connection::open_with_flags(&self.0, OpenFlags::SQLITE_OPEN_READ_WRITE | extra)?;
-        db.busy_timeout(Duration::from_secs(5))?;
+        db.busy_timeout(BUSY_TIMEOUT)?;
         Ok(db)
+    }
+
+    // A client saving runs in a loop can repeatedly beat SQLite's sleeping
+    // busy handler. Admit one waiter per database, releasing the gate as
+    // soon as BEGIN succeeds so the next client can queue during the write.
+    fn begin_write<'a>(
+        &self,
+        db: &'a mut Connection,
+        timeout: Duration,
+    ) -> Result<Transaction<'a>> {
+        let start = Instant::now();
+        let mut path = self.path().as_os_str().to_owned();
+        path.push("-writer.lock");
+        let gate = File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path)
+            .context("无法打开工作区写入锁")?;
+        loop {
+            match gate.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) => {
+                    let left = timeout.saturating_sub(start.elapsed());
+                    ensure!(!left.is_zero(), "等待工作区写入锁超时");
+                    std::thread::sleep(left.min(Duration::from_millis(2)));
+                }
+                Err(TryLockError::Error(e)) => return Err(e).context("无法取得工作区写入锁"),
+            }
+        }
+        db.busy_timeout(timeout.saturating_sub(start.elapsed()))?;
+        // The caller lends us &mut Connection. Reborrow it immutably here
+        // to restore the connection timeout even when BEGIN fails.
+        let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate);
+        let released = gate.unlock();
+        db.busy_timeout(BUSY_TIMEOUT)?;
+        released.context("无法释放工作区写入锁")?;
+        Ok(tx?)
     }
 
     pub fn path(&self) -> &Path {
@@ -228,7 +269,7 @@ impl Store {
         let sent = serde_json::to_string(&run.sent)?;
         let response = serde_json::to_string(&run.response)?;
         let mut db = self.db()?;
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let tx = self.begin_write(&mut db, BUSY_TIMEOUT)?;
         tx.execute(
             sql::INSERT_RUN,
             params![

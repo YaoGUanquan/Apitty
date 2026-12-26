@@ -130,6 +130,42 @@ fn saving_an_existing_environment_replaces_removed_variables() -> Result<()> {
 }
 
 #[test]
+fn writer_gate_is_bounded_and_released_before_commit_and_on_error() -> Result<()> {
+    let dir = tempdir()?;
+    let store = Store::open(&dir.path().join("workspace.db"))?;
+    let gate = File::options()
+        .read(true)
+        .write(true)
+        .open(dir.path().join("workspace.db-writer.lock"))?;
+    let mut first = store.db()?;
+    let mut second = store.db()?;
+    let timeout = Duration::from_millis(30);
+    gate.try_lock()?;
+    let error = store.begin_write(&mut first, timeout).unwrap_err();
+    assert!(error.to_string().contains("写入锁超时"));
+    gate.unlock()?;
+
+    let tx = store.begin_write(&mut first, BUSY_TIMEOUT)?;
+    gate.try_lock()?;
+    gate.unlock()?;
+    let error = store.begin_write(&mut second, timeout).unwrap_err();
+    assert_eq!(
+        error
+            .downcast_ref::<rusqlite::Error>()
+            .unwrap()
+            .sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DatabaseBusy)
+    );
+    let restored: u64 = second.pragma_query_value(None, "busy_timeout", |row| row.get(0))?;
+    assert_eq!(u128::from(restored), BUSY_TIMEOUT.as_millis());
+    gate.try_lock()?;
+    gate.unlock()?;
+    tx.commit()?;
+    assert_eq!(store.record(&Run::default())?, 1);
+    Ok(())
+}
+
+#[test]
 fn simultaneous_clients_share_one_bounded_cursor_history() -> Result<()> {
     let dir = tempdir()?;
     let path = dir.path().join("workspace.db");
