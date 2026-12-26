@@ -886,5 +886,4 @@ $('copy-mcp').onclick = () => perform(() => copy($('config').textContent));
 document.addEventListener('DOMContentLoaded', () => {
   openTab();
   perform(refresh);
-  perform(async () => { $('version').textContent = `Apitty v${(await call('info')).version}`; });
 }, {once: true});

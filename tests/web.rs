@@ -57,6 +57,27 @@ fn workbench_rejects_cross_origin_and_replays_its_own_echo() {
         .next()
         .unwrap();
     assert_eq!(token.len(), 64);
+    let workbench = |name: &str, args: Value| {
+        client
+            .post(format!("{base}/api/{name}"))
+            .header("origin", base)
+            .header("x-apitty-token", token)
+            .json(&args)
+            .send()
+            .unwrap()
+    };
+    let info: Value = workbench("info", json!({})).json().unwrap();
+    assert_eq!(info["auto_update_check"], false);
+    assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
+    let progress: Value = workbench("update_progress", json!({})).json().unwrap();
+    assert_eq!(progress, json!({"downloaded":0,"total":0}));
+    for (name, args) in [
+        ("update_check", json!({"manual":false})),
+        ("update_check", json!({"manual":true,"url":base})),
+        ("update_install", json!({"version":"1.2.3"})),
+    ] {
+        assert_eq!(workbench(name, args).status(), StatusCode::BAD_REQUEST);
+    }
     let endpoint = format!("{base}/api/send_request");
     let body = json!({"request":{
         "url":format!("{base}/echo"),"method":"POST","body_type":"json",

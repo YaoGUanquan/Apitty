@@ -214,6 +214,10 @@ fn mcp_persists_templates_and_runs_but_never_the_transient_token() {
     let mut mcp = Mcp::start(dir.path(), &origin);
     let list = mcp.rpc("tools/list", json!({}));
     let tools = list["tools"].as_array().unwrap();
+    for name in ["update_check", "update_install", "update_progress"] {
+        assert!(tools.iter().all(|t| t["name"] != name));
+        mcp.rejected(name, json!({}));
+    }
     for name in [
         "save_request",
         "save_environment",

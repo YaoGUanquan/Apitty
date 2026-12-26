@@ -1,4 +1,4 @@
-use crate::{app::App, model::Variables};
+use crate::{app::App, model::Variables, update::Updater};
 use anyhow::{Context, Result};
 use axum::{
     Json, Router,
@@ -18,6 +18,7 @@ struct Server {
     host: String,
     token: String,
     slots: Arc<Semaphore>,
+    updater: Arc<Updater>,
 }
 
 pub fn launch(app: App, port: u16, desktop: bool, data: PathBuf) -> Result<()> {
@@ -27,11 +28,13 @@ pub fn launch(app: App, port: u16, desktop: bool, data: PathBuf) -> Result<()> {
     let url = format!("http://{host}/");
     let mut random = [0u8; 32];
     getrandom::fill(&mut random).map_err(|_| anyhow::anyhow!("无法创建会话"))?;
+    let updater = Arc::new(Updater::new(desktop && cfg!(windows)));
     let state = Arc::new(Server {
         app,
         host,
         token: random.iter().map(|b| format!("{b:02x}")).collect(),
         slots: Arc::new(Semaphore::new(4)),
+        updater: updater.clone(),
     });
     let serve = move || -> Result<()> {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -52,7 +55,7 @@ pub fn launch(app: App, port: u16, desktop: bool, data: PathBuf) -> Result<()> {
                     eprintln!("{err}");
                 }
             })?;
-        return window(url, data);
+        return window(url, data, updater);
     }
     #[cfg(not(windows))]
     let _ = (desktop, data);
@@ -61,7 +64,7 @@ pub fn launch(app: App, port: u16, desktop: bool, data: PathBuf) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn window(url: String, data: PathBuf) -> Result<()> {
+fn window(url: String, data: PathBuf, updater: Arc<Updater>) -> Result<()> {
     use tao::{
         dpi::LogicalSize,
         event::{Event, WindowEvent},
@@ -101,7 +104,10 @@ fn window(url: String, data: PathBuf) -> Result<()> {
         *control = ControlFlow::Wait;
         if let Event::WindowEvent { event, .. } = event {
             match event {
-                WindowEvent::CloseRequested => *control = ControlFlow::Exit,
+                WindowEvent::CloseRequested => {
+                    updater.closing();
+                    *control = ControlFlow::Exit;
+                }
                 WindowEvent::Focused(active) => {
                     // Older WebView2 versions may not expose the memory target.
                     let _ = view.set_memory_usage_level(if active {
@@ -133,7 +139,9 @@ fn router(state: Arc<Server>) -> Router {
                         "\n",
                         include_str!("../ui/traffic.css"),
                         "\n",
-                        include_str!("../ui/studio.css")
+                        include_str!("../ui/studio.css"),
+                        "\n",
+                        include_str!("../ui/update.css")
                     ),
                 )
             }),
@@ -154,7 +162,9 @@ fn router(state: Arc<Server>) -> Router {
                         "\n;",
                         include_str!("../ui/testing.js"),
                         "\n;",
-                        include_str!("../ui/assistant.js")
+                        include_str!("../ui/assistant.js"),
+                        "\n;",
+                        include_str!("../ui/update.js")
                     ),
                 )
             }),
@@ -237,12 +247,16 @@ async fn api(
     };
     let task = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        if name == "info" {
-            return Ok(
-                json!({"command":std::env::current_exe()?,"args":["mcp"],"version":env!("CARGO_PKG_VERSION")}),
-            );
+        match name.as_str() {
+            "info" => Ok(json!({
+                "command": std::env::current_exe()?, "args": ["mcp"],
+                "version": env!("CARGO_PKG_VERSION"), "auto_update_check": server.updater.desktop,
+            })),
+            "update_check" => server.updater.check(args),
+            "update_install" => server.updater.install(args),
+            "update_progress" => Ok(server.updater.progress()),
+            _ => server.app.workbench(&name, args),
         }
-        server.app.workbench(&name, args)
     });
     match task.await {
         Ok(Ok(data)) => Json(data).into_response(),

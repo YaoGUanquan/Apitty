@@ -208,9 +208,52 @@
     <span id="data-count"></span>
     <div class="spacer"></div>
     <span id="run-note"></span>
-    <span id="version"></span>
+    <button id="open-update" title="检查更新" aria-haspopup="dialog" aria-controls="update-dialog">
+      <span id="version">检查更新</span><span id="update-badge" hidden></span>
+    </button>
   </footer>
 
+  <section id="update-reminder" aria-label="新版提醒" hidden>
+    <img src="/logo.svg" width="28" height="28" alt="">
+    <strong id="update-reminder-text" role="status"></strong>
+    <button id="update-later" class="link">稍后</button>
+    <button id="update-view" class="primary" aria-haspopup="dialog" aria-controls="update-dialog">查看更新</button>
+  </section>
+  <dialog id="update-dialog" aria-labelledby="update-title">
+    <div class="row">
+      <h2 id="update-title">Apitty 更新</h2>
+      <button class="icon dismiss" aria-label="关闭更新窗口"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="dialog-content">
+      <div class="row update-overview">
+        <img src="/logo.svg" width="40" height="40" alt="">
+        <div>
+          <strong id="update-status" role="status"></strong>
+          <div id="update-versions"></div>
+        </div>
+      </div>
+      <p id="update-detail" hidden></p>
+      <div id="update-transfer" hidden>
+        <progress id="update-progress" aria-label="更新下载进度"></progress>
+        <span id="update-bytes"></span>
+      </div>
+      <section id="update-changes" hidden>
+        <h3 id="update-notes-title">更新说明</h3>
+        <pre id="update-notes" tabindex="0" aria-labelledby="update-notes-title"></pre>
+      </section>
+      <div class="row update-source">
+        <h3>GitHub Releases</h3>
+        <button class="link" id="update-copy"><svg><use href="#copy"/></svg>复制地址</button>
+      </div>
+      <code id="update-url">https://github.com/YaoGUanquan/Apitty/releases</code>
+    </div>
+    <div class="actions">
+      <button id="update-check" class="link">检查更新</button>
+      <div class="spacer"></div>
+      <button id="update-dismiss" class="border dismiss">关闭</button>
+      <button id="update-install" class="primary" hidden>立即更新</button>
+    </div>
+  </dialog>
   <dialog id="ai-dialog">
     <div class="row"><h2>模型设置</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
     <div class="dialog-content">

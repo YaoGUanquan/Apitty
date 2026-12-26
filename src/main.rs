@@ -8,6 +8,7 @@ mod privacy;
 mod server;
 mod store;
 mod traffic;
+mod update;
 
 fn main() -> anyhow::Result<()> {
     app::start()

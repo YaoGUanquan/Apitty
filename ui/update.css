@@ -1,0 +1,53 @@
+#open-update { height: 24px; gap: 6px; padding: 0 5px; margin-right: -5px; border-radius: 4px }
+#open-update:hover { color: var(--accent) }
+#open-update:focus-visible { outline-offset: -1px }
+#update-badge { background: var(--primary); color: white; padding: 1px 6px; border-radius: 5px; font-weight: 600 }
+#update-badge.fail { background: var(--red); color: var(--bg) }
+#update-reminder {
+  position: fixed;
+  right: 16px;
+  bottom: 42px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  max-width: calc(100vw - 32px);
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  box-shadow: 0 6px 26px #10182026;
+}
+#update-reminder strong { overflow-wrap: anywhere }
+#update-reminder .primary { padding: 0 12px; height: 29px }
+.update-overview { gap: 14px }
+#update-status { display: flex; align-items: center; gap: 7px; overflow-wrap: anywhere; font-size: 15px }
+#update-versions, #update-bytes { color: var(--muted); font: 12px/1.6 var(--mono); overflow-wrap: anywhere; margin-top: 3px }
+#update-detail { margin: 12px 0 0 }
+#update-transfer { margin-top: 16px }
+#update-progress { display: block; width: 100%; height: 8px; accent-color: var(--primary) }
+#update-bytes { display: block }
+#update-changes { margin-top: 18px }
+#update-notes {
+  max-height: 31dvh;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 12px 14px;
+  font-family: inherit;
+  line-height: 1.7;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#update-notes:focus-visible { outline: 2px solid var(--accent) }
+.update-source { margin-top: 17px; border-top: 1px solid var(--line); padding-top: 10px }
+.update-source svg { height: 14px; width: 14px }
+#update-url { user-select: all; color: var(--muted); font: 12px var(--mono); overflow-wrap: anywhere }
+#update-dialog .actions { flex-wrap: wrap }
+@media (max-width: 550px) {
+  #open-update { height: 22px }
+  #update-reminder { right: 8px; bottom: 32px; max-width: calc(100vw - 16px); gap: 8px }
+  #update-reminder img { display: none }
+  #update-install { padding: 0 10px }
+  #local-status { overflow: hidden; text-overflow: ellipsis }
+}
