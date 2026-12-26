@@ -4,7 +4,31 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json, to_value};
 use std::{env, path::PathBuf, sync::OnceLock, time::SystemTime};
 use url::Url;
+mod contracts;
+mod delivery;
+mod exchange;
+mod outputs;
+mod scenarios;
 mod testing;
+
+pub(crate) fn delivery_tools() -> Vec<Value> {
+    let mut tools = delivery::tools();
+    tools.extend(contracts::tools());
+    tools.extend(exchange::tools());
+    tools.extend(scenarios::tools());
+    tools.extend(outputs::tools());
+    tools
+}
+
+// Change detection only. Never use in place of authorization or input validation.
+fn fingerprint(value: &impl serde::Serialize) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    serde_json::to_vec(value)
+        .expect("JSON data")
+        .hash(&mut hash);
+    format!("{:016x}", hash.finish())
+}
 
 const HELP: &str = "Apitty — 本地 API 工作台
   apitty               启动桌面窗口（非 Windows 使用浏览器模式）
@@ -194,12 +218,21 @@ impl App {
             }
             return self.assistant.call(&self.store, name, args);
         }
-        self.call(name, args)
+        self.dispatch(name, args, true)
     }
 
     pub fn call(&self, name: &str, args: Value) -> Result<Value> {
+        self.dispatch(name, args, false)
+    }
+
+    fn dispatch(&self, name: &str, args: Value, local: bool) -> Result<Value> {
         ensure!(args.is_object(), "参数必须为 JSON 对象");
         match name {
+            "export_collection" => exchange::call(self, name, args),
+            n if n.starts_with("contract_") => contracts::call(self, n, args),
+            n if n.starts_with("scenario_") => scenarios::call(self, n, args, local),
+            n if n.starts_with("output_") => outputs::call(self, n, args, local),
+            n if n.starts_with("qa_") => delivery::call(self, n, args, local),
             "upload_attachment" => http::upload_attachment(&self.data, args),
             "delete_attachment" => http::delete_attachment(&self.data, args),
             "preview_import" | "import_collection" | "export_markdown" => {

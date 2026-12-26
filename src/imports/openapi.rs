@@ -105,7 +105,9 @@ pub(super) fn load(doc: &Value, plan: &mut Plan) -> Result<()> {
             if op.get("security").is_some() {
                 plan.warn("未导入鉴权配置，请通过请求头和临时变量设置鉴权");
             }
-            let server = if plan.base.is_empty() {
+            // With origin conversion enabled, keep per-operation origins and
+            // path prefixes until the whole collection has been inspected.
+            let server = if plan.base.is_empty() || plan.use_base_url {
                 base(doc, route, op)
             } else {
                 plan.base.clone()

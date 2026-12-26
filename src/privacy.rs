@@ -326,7 +326,40 @@ pub fn render(template: &Request, vars: &Variables) -> Result<Request> {
         Ok(())
     };
     let mut request = template.clone();
-    expand(&mut request.url, false)?;
+    // A base URL contains an origin and an optional path prefix, never a
+    // query, credentials or a fragment. Join at the placeholder boundary only.
+    if let Some(tail) = template.url.strip_prefix("{{base_url}}")
+        && (tail.is_empty() || tail.starts_with(['/', '?']))
+    {
+        let base = vars
+            .get("base_url")
+            .filter(|v| !v.trim().is_empty())
+            .ok_or_else(|| anyhow!("缺少变量：base_url，请在当前环境设置前置 URL"))?;
+        let invalid = "前置 URL 需要 HTTP(S) 地址，可含路径前缀，不能含凭据、查询或片段";
+        let url = url::Url::parse(base).map_err(|_| anyhow!(invalid))?;
+        ensure!(
+            matches!(url.scheme(), "http" | "https")
+                && url.has_host()
+                && base.trim() == base
+                && !base.contains(['\\', '{', '}'])
+                && !base.contains(char::is_control)
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none(),
+            invalid
+        );
+        let mut suffix = tail.to_owned();
+        expand(&mut suffix, false)?;
+        let prefix = if tail.starts_with('/') {
+            base.trim_end_matches('/')
+        } else {
+            base.as_str()
+        };
+        request.url = format!("{prefix}{suffix}");
+    } else {
+        expand(&mut request.url, false)?;
+    }
     for value in request
         .query
         .values_mut()
@@ -458,6 +491,37 @@ pub fn scrub(outcome: &mut Outcome, vars: &Variables) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn environment_prefix_is_joined_once_and_never_rewrites_an_absolute_url() {
+        let mut req = Request {
+            url: "{{base_url}}/v1/{{id}}?next=https://example.org/x".into(),
+            ..Default::default()
+        };
+        let mut vars = Variables::from([
+            (
+                "base_url".into(),
+                "https://example.org:8443/service/".into(),
+            ),
+            ("id".into(), "42".into()),
+        ]);
+        assert_eq!(
+            render(&req, &vars).unwrap().url,
+            "https://example.org:8443/service/v1/42?next=https://example.org/x"
+        );
+        for value in [
+            "",
+            "ftp://example.org",
+            "https://example.org/?a=1",
+            "https://user@example.org",
+            "https://example.org/#x",
+        ] {
+            vars.insert("base_url".into(), value.into());
+            assert!(render(&req, &vars).is_err());
+        }
+        req.url = "https://example.org/a//b".into();
+        assert_eq!(render(&req, &vars).unwrap().url, req.url);
+    }
 
     #[test]
     fn multipart_uses_temporary_values_but_docs_and_filenames_are_not_templates() {

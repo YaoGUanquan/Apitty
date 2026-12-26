@@ -182,7 +182,7 @@ function draftOf(request = {}) {
 function capture() {
   current.draft = {
     name: $('name').value, collection: $('collection').value, method: $('method').value,
-    url: $('url').value, query: readRows('query'), headers: readRows('header-rows'),
+    url: requestAddress.value(), query: readRows('query'), headers: readRows('header-rows'),
     disabledHeaders: current.draft.disabledHeaders,
     ...readPayload(), ...readDocs(), timeout: $('timeout').value,
     status: $('status').value, contains: $('contains').value, maxMs: $('max-ms').value,
@@ -195,7 +195,7 @@ function requestOfEditor() {
   const d = capture();
   if (!d.url.trim()) {
     $('url').focus();
-    throw new Error('请填写请求 URL');
+    throw new Error('请填写接口路径或完整 URL');
   }
   for (const id of ['status', 'max-ms', 'timeout']) {
     if (!$(id).validity.valid) {
@@ -243,7 +243,7 @@ function renderEditor() {
   renderDocs(d);
   $('collection').value = d.collection;
   $('name').value = d.name;
-  $('url').value = d.url;
+  requestAddress.render(d.url);
   $('method').value = d.method;
   $('timeout').value = d.timeout;
   renderPayload(d);
@@ -539,6 +539,7 @@ async function refresh() {
     $('environment').replaceChildren(new Option('无环境', ''), ...environments.map(e => new Option(e.name, e.name)));
     if (environments.some(e => e.name === selected)) $('environment').value = selected;
     else if (selected) setTemporary({});
+    requestAddress.refresh();
     const collections = new Set(requests.map(r => r.collection));
     $('collection-names').replaceChildren(...Array.from(collections, name => new Option(name, name)));
     $('data-count').textContent = `${collections.size} 个分组 · ${requests.length} 个请求`;
@@ -714,6 +715,7 @@ $('expand-result').onclick = () => expandResult(!main.classList.contains('expand
 
 function setTemporary(vars) {
   temporary = vars;
+  requestAddress.refresh();
   const count = Object.keys(vars).length;
   $('open-env').classList.toggle('active', count > 0);
   $('open-env').title = count ? `已应用 ${count} 个临时变量` : '环境与临时变量';
@@ -724,7 +726,10 @@ function showEnvironment() {
   $('env-name').value = env?.name || '';
   $('env-name').readOnly = !!env;
   $('delete-env').hidden = !env;
-  createPairs('env-rows', Object.entries(env?.variables || {}), '变量名', '变量值', '添加环境变量');
+  const {base_url = '', ...others} = env?.variables || {};
+  $('env-base-url').value = base_url;
+  $('env-base-override').hidden = !Object.hasOwn(temporary, 'base_url') || $('edit-env').value !== $('environment').value;
+  createPairs('env-rows', Object.entries(others), '变量名', '变量值', '添加环境变量');
 }
 
 $('environment').onchange = () => setTemporary({});
@@ -742,10 +747,12 @@ $('save-env').onclick = () => perform(async () => {
   if (!name) throw new Error('请填写环境名称');
   if (!$('edit-env').value && environments.some(env => env.name === name)) throw new Error('此环境已存在，请选择后编辑。');
   const variables = toObject(readRows('env-rows'), '变量');
+  requestAddress.applyBase(variables);
   await call('save_environment', {name, variables});
   await refresh();
   if ($('environment').value !== name) setTemporary({});
   $('environment').value = name;
+  requestAddress.refresh();
   $('env-dialog').close();
   notify('已保存并使用环境');
 }, $('save-env'));

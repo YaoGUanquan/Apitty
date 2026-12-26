@@ -2,6 +2,7 @@
 //! Each operation releases its connection before returning to the caller.
 
 mod reports;
+mod revisions;
 mod sql;
 #[cfg(test)]
 mod tests;
@@ -40,7 +41,11 @@ impl Store {
             tx.execute_batch(include_str!("store/002_testing.sql"))?;
             version = tx.query_row(sql::VERSION, [], |row| row.get(0))?;
         }
-        ensure!(version == 2, "不支持的 Apitty 数据库版本：{version}");
+        if version == 2 {
+            tx.execute_batch(include_str!("store/003_delivery.sql"))?;
+            version = tx.query_row(sql::VERSION, [], |row| row.get(0))?;
+        }
+        ensure!(version == 3, "不支持的 Apitty 数据库版本：{version}");
         tx.commit()?;
         Ok(store)
     }
@@ -51,7 +56,11 @@ impl Store {
         Ok(db)
     }
 
-    fn db(&self) -> Result<Connection> {
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub(crate) fn db(&self) -> Result<Connection> {
         self.connect(OpenFlags::empty())
     }
 

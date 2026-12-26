@@ -224,5 +224,6 @@ pub fn list() -> Value {
     ];
     tools.extend(crate::imports::tools());
     tools.extend(crate::traffic::tools());
+    tools.extend(crate::app::delivery_tools());
     Value::Array(tools)
 }

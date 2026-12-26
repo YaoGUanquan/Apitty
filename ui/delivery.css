@@ -1,0 +1,255 @@
+#open-delivery {
+  color: var(--accent);
+  border: 1px solid var(--edge);
+}
+#delivery-dialog {
+  width: min(1180px, 96vw);
+  height: min(870px, 94dvh);
+  max-height: 96dvh;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+}
+#delivery-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.qa-head,
+.qa-row,
+.qa-nav {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.qa-head {
+  padding: 14px 20px 10px;
+  flex: none;
+}
+.qa-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  letter-spacing: 0.015em;
+}
+.qa-head h2 svg {
+  border-radius: 5px;
+  background: var(--primary);
+  color: white;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+}
+.qa-nav {
+  flex: none;
+  flex-wrap: nowrap;
+  overflow: auto;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.qa-nav button {
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  height: 40px;
+}
+.qa-nav button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.qa-panel {
+  overflow: auto;
+  padding: 18px 22px 32px;
+  flex: 1;
+  min-height: 0;
+  scrollbar-gutter: stable;
+}
+.qa-error {
+  margin: 0 20px;
+  padding: 10px;
+  border: 1px solid var(--red);
+  border-radius: 6px;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+
+.qa-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  margin: 14px 0;
+}
+.qa-card h3 {
+  margin-bottom: 12px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.qa-row {
+  margin: 9px 0;
+  overflow-wrap: anywhere;
+}
+.qa-row .spacer,
+.qa-grow {
+  flex: 1;
+}
+.qa-row p {
+  margin: 0;
+  color: var(--muted);
+}
+.qa-field {
+  flex: 1 1 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.qa-field :is(input, select, textarea) {
+  color: var(--ink);
+  font-size: 13px;
+}
+.qa-field textarea {
+  height: 75px;
+  resize: vertical;
+}
+.qa-check {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.qa-pairs .qa-row input {
+  flex: 1 1 120px;
+}
+.qa-row > select {
+  max-width: 235px;
+}
+.qa-table {
+  margin-top: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.qa-table > :is(.qa-row, .qa-entry, p) {
+  padding: 11px 14px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.qa-table > :last-child {
+  border-bottom: none;
+}
+.qa-table .qa-row .qa-row,
+.qa-entry p {
+  margin: 0;
+}
+.qa-entry {
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.qa-entry p {
+  margin-left: auto;
+}
+.qa-type,
+.qa-status {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 5px;
+  color: var(--muted);
+  background: var(--fill);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.qa-passed {
+  color: var(--accent);
+  background: var(--active);
+}
+.qa-failed,
+.qa-interrupted,
+.qa-写操作 {
+  color: var(--red);
+}
+.qa-pending,
+.qa-blocked,
+.qa-incomplete {
+  color: var(--amber);
+}
+.qa-running {
+  color: var(--blue);
+}
+.qa-stats {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.qa-stats button {
+  height: 46px;
+}
+.qa-details {
+  margin: 10px 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+.qa-details summary {
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 28px;
+}
+.qa-details summary .qa-row {
+  display: inline-flex;
+  vertical-align: middle;
+  max-width: 95%;
+  margin: 0;
+}
+.qa-code {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  max-height: 42vh;
+  padding: 14px;
+  background: var(--surface);
+  font: 12px/1.65 var(--mono);
+}
+@media (max-width: 1140px) {
+  body > header {
+    gap: 3px;
+    padding: 0 9px;
+  }
+  body > header button:is(#open-batch, #open-tests, #open-traffic, #open-delivery, #open-ai) span {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .qa-stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .qa-panel {
+    padding: 10px;
+  }
+  .qa-nav {
+    padding: 0 6px;
+    gap: 2px;
+  }
+  .qa-card {
+    padding: 10px;
+  }
+  .qa-grow {
+    min-width: 160px;
+  }
+  .qa-entry p {
+    margin-left: 0;
+  }
+  .qa-row > select {
+    max-width: 100%;
+  }
+}

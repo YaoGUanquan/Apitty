@@ -1,0 +1,28 @@
+.out-section { padding: 16px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 16px; background: var(--bg) }
+.out-section + .out-section { margin-bottom: 0 }
+.out-row, .out-record, .out-checkbox { display: flex; align-items: center; gap: 8px }
+.out-row input:not([type=checkbox]) { flex: 1; min-width: 82px }
+.out-row button, .out-record button { flex: none }
+.out-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 12px }
+.out-checkbox { margin-right: auto; cursor: pointer }
+.out-field { display: grid; grid-template-columns: 7em 1fr; align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--line) }
+.out-field code { grid-column: 2 }
+.out-example, .out-record code { display: block; overflow-wrap: anywhere; white-space: normal; font: 12px/1.5 var(--mono); color: var(--muted) }
+.out-message { color: var(--accent); overflow-wrap: anywhere; margin-top: 10px }
+.out-error { color: var(--red) }
+.out-message:empty, .out-error:empty { display: none }
+.out-list { max-height: 380px; overflow: auto; margin-top: 12px }
+.out-record { border-top: 1px solid var(--line); padding: 10px 0 }
+.out-record-data { flex: 1; display: grid; gap: 3px; overflow-wrap: anywhere }
+.out-record-data small { color: var(--muted) }
+dialog.out-dialog { width: min(580px, 96vw) }
+.out-dialog .out-message { margin: 0 20px 12px }
+.out-dialog .out-checkbox { display: flex; margin-bottom: 0 }
+.out-folders { display: grid; max-height: min(380px, 45vh); overflow: auto; margin-top: 10px }
+.out-folders button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+@media (max-width: 700px) {
+  .out-field { grid-template-columns: 1fr }
+  .out-field code { grid-column: 1 }
+  .out-field .out-row, .out-section .out-row, .out-dialog .actions { flex-wrap: wrap }
+  .out-section { padding: 10px }
+}

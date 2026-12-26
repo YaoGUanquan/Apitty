@@ -1,0 +1,22 @@
+#address-base, #address-full {
+  flex: none;
+  max-width: 40%;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  background: var(--active);
+  color: var(--accent);
+  border-radius: 5px;
+}
+#address-base:hover { background: var(--fill) }
+#address-base svg { width: 13px; height: 13px }
+#address-prefix { overflow: hidden; text-overflow: ellipsis; font-family: var(--mono) }
+#address-full { background: var(--surface); color: var(--muted); line-height: 28px; white-space: nowrap }
+.request-line #url { margin: 0; border: 0; padding: 0 9px }
+#env-base-url { font-family: var(--mono) }
+#env-base-override { color: var(--amber) }
+@media (max-width: 550px) {
+  #address-base, #address-full { padding: 0 4px; gap: 2px; font-size: 11px; max-width: 33% }
+  #address-base svg { display: none }
+  .request-line #url { padding: 0 5px }
+}

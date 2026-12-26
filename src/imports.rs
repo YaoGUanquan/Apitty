@@ -1,5 +1,6 @@
 //! Local-only collection conversion. Importers build fresh requests from known
 //! fields; they cannot access the network, read files or run embedded scripts.
+mod bases;
 mod collections;
 mod markdown;
 mod openapi;
@@ -16,6 +17,7 @@ pub fn tools() -> Vec<Value> {
         "properties":{
             "document":{"description":"Postman Collection 2.x, Apifox project, or OpenAPI 3 / Swagger 2. Send a parsed object or JSON/YAML text, never a file path.","type":["object","string"]},
             "base_url":{"type":"string","description":"Base URL for relative paths; defaults to the source server or {{base_url}}."},
+            "use_base_url":{"type":"boolean","default":false,"description":"Use {{base_url}} for a single HTTP(S) origin, keeping path prefixes. Review base_urls and warnings; multiple origins stay distinct. Does not save environment values."},
             "collection":{"type":"string","description":"Optional exact destination collection, overriding source folders."}
         }
     });
@@ -37,10 +39,12 @@ pub fn tools() -> Vec<Value> {
 struct Input {
     document: Value,
     base_url: Option<String>,
+    #[serde(default)]
+    use_base_url: bool,
     collection: Option<String>,
 }
 
-fn parse(document: Value) -> Result<Value> {
+pub(crate) fn parse(document: Value) -> Result<Value> {
     let Value::String(text) = document else {
         ensure!(
             serde_json::to_vec(&document)?.len() <= 2 * 1024 * 1024,
@@ -74,7 +78,7 @@ pub fn call(store: &Store, name: &str, args: Value) -> Result<Value> {
         "未知导入操作"
     );
     let input: Input = serde_json::from_value(args)
-        .map_err(|_| anyhow!("请提供 document 及可选的 base_url、collection"))?;
+        .map_err(|_| anyhow!("请提供 document 及可选的 base_url、use_base_url、collection"))?;
     let doc = parse(input.document)?;
     let mut plan = Plan {
         base: input
@@ -84,6 +88,7 @@ pub fn call(store: &Store, name: &str, args: Value) -> Result<Value> {
             .trim_end_matches('/')
             .into(),
         group: input.collection.unwrap_or_default().trim().into(),
+        use_base_url: input.use_base_url,
         ..Default::default()
     };
     ensure!(
@@ -106,6 +111,7 @@ pub fn call(store: &Store, name: &str, args: Value) -> Result<Value> {
     } else {
         bail!("无法识别文档，请使用 Postman Collection 2.x、Apifox 项目、OpenAPI 3 或 Swagger 2");
     };
+    let base_urls = bases::apply(&mut plan, &doc, format == "Postman")?;
     let ids = if name == "import_collection" {
         ensure!(
             !plan.items.is_empty(),
@@ -128,7 +134,7 @@ pub fn call(store: &Store, name: &str, args: Value) -> Result<Value> {
         })
         .collect();
     Ok(
-        json!({"format":format,"count":items.len(),"skipped":plan.skipped,"warnings":plan.warnings,
+        json!({"format":format,"count":items.len(),"skipped":plan.skipped,"warnings":plan.warnings,"base_urls":base_urls,
         "skipped_items":plan.skipped_items,"items":items,"ids":ids,"imported":ids.len()}),
     )
 }
@@ -180,6 +186,7 @@ struct Plan {
     skipped_items: Vec<Value>,
     bytes: usize,
     base: String,
+    use_base_url: bool,
     group: String,
 }
 

@@ -1,0 +1,31 @@
+.contracts { display: grid; align-content: start; gap: 14px; max-width: 1120px; margin: 0 auto; width: 100%; color: var(--ink) }
+.contracts .ct-bar, .contracts .ct-actions, .contracts .ct-line { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.contracts .ct-bar { align-items: flex-end; padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+.contracts .ct-card { background:var(--bg); border:1px solid var(--line); border-radius:9px; padding:14px; display:grid; gap:12px; align-content:start }
+.contracts .ct-fields { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:10px }
+.contracts .ct-bar>label {flex:1 1 155px; max-width:320px}
+.contracts .ct-field { display:grid; gap:4px; align-content:start; color:var(--muted); font-size:12px }
+.contracts .ct-field input, .contracts .ct-field select, .contracts .ct-field textarea {font-size:13px; width:100%; color:var(--ink)}
+.contracts textarea {height:88px; min-height:58px; resize:vertical}
+.contracts .ct-check { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:4px 0 }
+.contracts .ct-tag {display:inline-block; font-size:11px; padding:2px 7px; border-radius:6px; background:var(--active); color:var(--accent)}
+.contracts .ct-warn {color:var(--amber);background:var(--surface)}
+.contracts .ct-status {font-size:12px;color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere}
+.contracts .ct-error {color:var(--red)}
+.contracts input[type=file] {height:auto; padding:6px}
+.contracts .ct-result {display:grid; gap:10px}
+.contracts .ct-result:empty {display:none}
+.contracts pre {white-space:pre-wrap;overflow-wrap:anywhere; background:var(--surface);color:var(--ink); font:12px/1.65 var(--mono); border-radius:7px;padding:12px;max-height:42vh;overflow:auto;margin:0;user-select:text}
+.contracts details {border:1px solid var(--line);border-radius:7px; padding:8px 10px}
+.contracts summary { color:var(--ink); overflow-wrap:anywhere }
+.contracts details[open]>summary {margin-bottom:10px}
+.contracts .ct-row {display:grid;grid-template-columns:minmax(100px,1fr) minmax(90px,1fr) minmax(90px,1fr); gap:8px; padding:6px 0;border-bottom:1px solid var(--line);font:12px/1.5 var(--mono);overflow-wrap:anywhere;user-select:text}
+.contracts .ct-row span:first-child {color:var(--muted)}
+.contracts .ct-row span:last-child {color:var(--accent)}
+.contracts .ct-stack {display:grid;gap:10px}
+.contracts .ct-case {display:grid; grid-template-columns:auto minmax(115px,1.5fr) minmax(72px,.5fr) minmax(75px,.5fr) auto; gap:10px; align-items:center}
+.contracts .ct-case input {max-width:100%}
+.contracts p {margin:0}
+.contracts button {justify-content:center}
+.contracts button[aria-pressed=true]:not(.primary) {background:var(--active);border-color:var(--accent);color:var(--accent)}
+@media(max-width:660px){.contracts .ct-case{grid-template-columns:auto minmax(110px,1fr) minmax(75px,.6fr)} .contracts .ct-row{grid-template-columns:1fr} .contracts .ct-card {padding:10px} .contracts .ct-bar>label{max-width:none}}

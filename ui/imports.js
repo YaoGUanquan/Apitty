@@ -59,7 +59,8 @@ function renderDocs(draft) {
     const tools = element('div', 'row docs-actions');
     const preview = button('预览与导出', 'border', () => perform(() => previewDocs(false), preview));
     const group = button('导出分组', 'border', () => perform(() => previewDocs(true), group));
-    tools.append(element('h3', '', '接口文档'), group, preview);
+    tools.append(element('h3', '', '接口文档'), group, preview,
+      button('导出到 Apifox / Postman', 'border', exchangeDialog));
     host.append(tools);
     docInput(host, 'textarea', 'docs-description', '接口说明', '用途、使用条件、业务规则…');
     const params = element('div');
@@ -94,15 +95,59 @@ async function previewDocs(group) {
   const {dialog, content, actions} = docsDialog('docs-preview', group ? `分组文档 · ${count} 个已保存接口` : 'Markdown 预览');
   content.append(element('pre', 'docs-markdown', markdown));
   actions.append(button('复制 Markdown', 'border', () => perform(() => copy(markdown)), 'copy'),
-    button('下载 .md', 'primary', () => {
-      const link = element('a');
-      link.href = URL.createObjectURL(new Blob([markdown], {type: 'text/markdown;charset=utf-8'}));
-      link.download = filename.replace(/[/\\:*?"<>|\x00-\x1F]/g, '_') + '.md';
-      content.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-    }));
+    button('保存 .md', 'primary', () => perform(() => window.saveOutput({
+      category: 'docs', stem: filename, ext: 'md', content: markdown
+    }))));
+  dialog.showModal();
+}
+
+function exchangeDialog() {
+  const {dialog, content, actions} = docsDialog('exchange-dialog', '导出到 Apifox / Postman');
+  const fields = element('div', 'row fields');
+  const target = docInput(fields, 'select', 'exchange-platform', '导入到', '');
+  target.add(new Option('Apifox', 'apifox'));
+  target.add(new Option('Postman', 'postman'));
+  const scope = docInput(fields, 'select', 'exchange-scope', '导出范围', '');
+  if (current.id) scope.add(new Option('当前接口（已保存版本）', 'request'));
+  scope.add(new Option('已保存的分组', 'group'));
+  const group = docInput(fields, 'input', 'exchange-group', '分组', '请选择分组');
+  group.setAttribute('list', 'collection-names');
+  group.value = $('collection').value.trim() || '默认分组';
+  const guide = element('p'), result = element('div', 'import-result');
+  const status = element('span','spacer');
+  status.setAttribute('role', 'status');
+  content.append(fields, guide, result);
+  let snapshot;
+  function reset() {
+    group.parentElement.hidden = scope.value !== 'group';
+    snapshot = null;
+    save.disabled = true;
+    result.replaceChildren();
+    status.textContent = current.dirty ? '仅导出已保存内容，未保存的修改不会包含在内。' : '';
+    guide.textContent = target.value === 'apifox'
+      ? '在 Apifox 项目中选择「导入数据 → Postman」，选择导出的 Collection 2.1 JSON。'
+      : '在 Postman 中点 Import，选择导出的 Collection 2.1 JSON。';
+  }
+  function selection() {
+    const args = {format: target.value, raw: true};
+    if (scope.value === 'request') args.request_id = current.id;
+    else args.collection = group.value.trim();
+    return args;
+  }
+  const preview = button('预览集合', 'border', () => perform(async () => {
+    reset();
+    const exchange = selection();
+    const data = await call('export_collection', exchange);
+    if (!dialog.open || JSON.stringify(exchange) !== JSON.stringify(selection())) return;
+    for (const warning of data.warnings) result.append(element('p', 'import-warning', warning));
+    result.append(element('pre', 'docs-markdown', data.content));
+    snapshot = {category:'other', stem:data.filename.replace(/\.json$/i, ''), ext:'json', content:data.content, exchange};
+    save.disabled = false;
+  }, preview));
+  const save = button('保存集合', 'primary', () => perform(() => window.saveOutput(snapshot), save));
+  fields.oninput = reset;
+  actions.append(status, preview, save);
+  reset();
   dialog.showModal();
 }
 
@@ -126,7 +171,14 @@ function importDialog() {
   group.setAttribute('list', 'collection-names');
   const result = element('div', 'import-result');
   result.setAttribute('role', 'status');
-  content.append(settings, result);
+  const prefix = element('label', 'import-prefix');
+  const useBase = element('input');
+  useBase.type = 'checkbox';
+  useBase.checked = true;
+  base.disabled = true;
+  useBase.id = 'import-use-base';
+  prefix.append(useBase, '使用环境前置 URL（单一来源改为 {{base_url}} + 接口路径）');
+  content.append(settings, prefix, result);
   const status = element('span', 'spacer');
   const preview = button('预览', 'border', () => run(false));
   const submit = button('导入', 'primary', () => run(true));
@@ -143,14 +195,15 @@ function importDialog() {
   }
   function busy(value) {
     pending = value;
-    for (const input of [source, select, close, base, group, preview]) input.disabled = value;
+    for (const input of [source, select, close, base, group, preview, useBase]) input.disabled = value;
+    base.disabled = value || useBase.checked;
     submit.disabled = value || !checked;
   }
   function args() {
     // Let Rust parse the original text so large integer examples stay exact.
     const document = source.value.trim();
     if (!document) throw new Error('请选择导出文件或粘贴内容。');
-    return {document, base_url: base.value.trim(), collection: group.value.trim()};
+    return {document, base_url: useBase.checked ? '' : base.value.trim(), collection: group.value.trim(), use_base_url: useBase.checked};
   }
   file.onchange = () => perform(async () => {
     const picked = file.files[0];
@@ -165,6 +218,7 @@ function importDialog() {
   });
   source.oninput = () => { fileName.textContent = '使用粘贴内容'; reset(); };
   base.oninput = group.oninput = reset;
+  useBase.onchange = () => { base.disabled = useBase.checked; reset(); };
   dialog.oncancel = event => { if (pending) event.preventDefault(); };
   reset();
   function run(write) {
@@ -183,6 +237,9 @@ function importDialog() {
           return;
         }
         status.textContent = `${data.format} · ${data.count} 个可导入，跳过 ${data.skipped} 个`;
+        if (input.use_base_url && data.base_urls?.length === 1) {
+          result.append(element('p', '', '建议在环境中设置 base_url：' + data.base_urls[0] + '。导入不会修改环境。'));
+        }
         for (const warning of data.warnings) {
           const skipped = data.skipped_items.filter(item => item.reason === warning).map(item => item.index);
           const detail = skipped.length ? `（第 ${skipped.join('、')} 项）` : '';

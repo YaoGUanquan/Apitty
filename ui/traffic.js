@@ -145,12 +145,7 @@
   const exportHar = action('导出 HAR', 'border', async () => {
     if (!picked.size) throw new Error('请勾选 1–50 条 HTTP 会话');
     const {har} = await call('traffic_export', {ids: [...picked]});
-    const url = URL.createObjectURL(new Blob([JSON.stringify(har)], {type: 'application/json'}));
-    const link = element('a');
-    link.download = 'apitty-flows.har';
-    link.href = url;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    await window.saveOutput({category: 'other', stem: 'apitty-flows', ext: 'har', content: JSON.stringify(har)});
   });
   const clear = action('清空', 'danger', async () => {
     if (!await confirmAction('清空当前流量？', '仅删除本进程的流量会话，不影响已保存请求。')) return;

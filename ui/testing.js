@@ -222,7 +222,7 @@
     const defaults = await call('get_test_settings');
     for (const [key,value] of Object.entries(defaults)) $('test-' + key).value = value;
     $('test-target').replaceChildren(methodLabel($('method').value),
-      element('span', 'truncate', $('url').value || '请先在编辑器填写接口地址'),
+      element('span', 'truncate', requestAddress.value() || '请先在编辑器填写接口地址'),
       element('small','', $('environment').value || '无环境'));
     dialog.showModal();
     show(active);
@@ -297,10 +297,10 @@
     }
   });
   $('test-export').onclick = () => {
-    const link = element('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(selected,null,2)],{type:'application/json'}));
-    link.download = `apitty-${selected.kind || 'load'}-${selected.report_id || Date.now()}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href),30000);
+    if (!selected) return;
+    return perform(() => window.saveOutput({
+      category: 'reports', stem: `apitty-${selected.kind || 'load'}-${selected.report_id || Date.now()}`,
+      ext: 'json', content: JSON.stringify(selected)
+    }), $('test-export'));
   };
 })();

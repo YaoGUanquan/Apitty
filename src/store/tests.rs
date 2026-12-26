@@ -172,7 +172,7 @@ fn initialization_rejects_other_databases_and_newer_schemas() -> Result<()> {
 
     let path = dir.path().join("future.db");
     let store = Store::open(&path)?;
-    store.db()?.pragma_update(None, "user_version", 3)?;
+    store.db()?.pragma_update(None, "user_version", 4)?;
     assert!(Store::open(&path).is_err());
     Ok(())
 }
@@ -200,9 +200,40 @@ fn upgrade_preserves_existing_templates_and_is_not_repeated() -> Result<()> {
         store
             .db()?
             .query_row(sql::VERSION, [], |row| row.get::<_, i32>(0))?,
-        2
+        3
     );
     assert_eq!(store.get_request(1)?.request.name, "legacy");
+    Ok(())
+}
+
+#[test]
+fn upgrade_from_v2_keeps_reports_settings_and_rejects_stale_plan_writes() -> Result<()> {
+    let dir = tempdir()?;
+    let path = dir.path().join("v2.db");
+    let old = Connection::open(&path)?;
+    old.execute_batch(sql::INITIALIZE)?;
+    old.execute_batch(include_str!("002_testing.sql"))?;
+    old.execute("INSERT INTO settings VALUES ('test', '42')", [])?;
+    old.execute("INSERT INTO test_reports(kind,created_ms,title,passed,result_json) VALUES('load',1,'load',1,'{}')", [])?;
+    drop(old);
+    let store = Store::open(&path)?;
+    assert_eq!(store.setting::<i64>("test")?, 42);
+    assert_eq!(
+        store
+            .db()?
+            .query_row("SELECT COUNT(*) FROM test_reports", [], |r| r
+                .get::<_, i64>(0))?,
+        1
+    );
+    let first = serde_json::json!({"name":"v1"});
+    assert_eq!(store.put_revision("qa", "orders", 0, &first)?, 1);
+    let second = Store::open(&path)?;
+    assert!(
+        second
+            .put_revision("qa", "orders", 0, &serde_json::json!({"name":"stale"}))
+            .is_err()
+    );
+    assert_eq!(second.revision("qa", "orders", None)?, (1, first));
     Ok(())
 }
 

@@ -143,7 +143,17 @@ fn router(state: Arc<Server>) -> Router {
                         "\n",
                         include_str!("../ui/headers.css"),
                         "\n",
-                        include_str!("../ui/update.css")
+                        include_str!("../ui/update.css"),
+                        "\n",
+                        include_str!("../ui/base-url.css"),
+                        "\n",
+                        include_str!("../ui/delivery.css"),
+                        "\n",
+                        include_str!("../ui/contracts.css"),
+                        "\n",
+                        include_str!("../ui/scenarios.css"),
+                        "\n",
+                        include_str!("../ui/outputs.css")
                     ),
                 )
             }),
@@ -155,6 +165,8 @@ fn router(state: Arc<Server>) -> Router {
                     "text/javascript",
                     concat!(
                         include_str!("../ui/app.js"),
+                        "\n;",
+                        include_str!("../ui/base-url.js"),
                         "\n;",
                         include_str!("../ui/payload.js"),
                         "\n;",
@@ -168,7 +180,15 @@ fn router(state: Arc<Server>) -> Router {
                         "\n;",
                         include_str!("../ui/headers.js"),
                         "\n;",
-                        include_str!("../ui/update.js")
+                        include_str!("../ui/update.js"),
+                        "\n;",
+                        include_str!("../ui/delivery.js"),
+                        "\n;",
+                        include_str!("../ui/contracts.js"),
+                        "\n;",
+                        include_str!("../ui/scenarios.js"),
+                        "\n;",
+                        include_str!("../ui/outputs.js")
                     ),
                 )
             }),

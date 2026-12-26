@@ -51,6 +51,7 @@
       <button id="open-env" class="icon" title="环境与临时变量" aria-label="环境与临时变量"><svg><use href="#sliders"/></svg></button>
     </div>
     <button id="open-batch" aria-label="批量测试" title="批量测试"><svg><use href="#run"/></svg><span>批量测试</span></button>
+    <button id="open-delivery" title="提测 · 计划、文档、复测与存储设置" aria-label="提测与验收"><svg><use href="#check"/></svg><span>提测</span></button>
     <button id="open-tests" title="测试中心 · 压测、黑盒、白盒" aria-label="测试中心"><svg><use href="#pulse"/></svg><span>测试中心</span></button>
     <button id="open-traffic" title="流量分析" aria-label="流量分析"><svg><use href="#flow"/></svg><span>流量</span></button>
     <button id="open-mcp" aria-label="连接 MCP" title="连接 MCP"><svg><use href="#plug"/></svg>MCP</button>
@@ -95,7 +96,11 @@
               <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
               <option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
             </select>
-            <input id="url" aria-label="请求 URL" spellcheck="false" autocomplete="off" placeholder="输入请求 URL，或使用 {{base_url}}/path">
+            <button id="address-base" aria-haspopup="dialog" aria-controls="env-dialog">
+              <span id="address-prefix">设置前置 URL</span><svg aria-hidden="true"><use href="#down"/></svg>
+            </button>
+            <span id="address-full" hidden title="本请求直接使用完整 URL 或自定义变量。输入 /路径 可改用环境前置 URL。">完整 URL</span>
+            <input id="url" aria-label="接口路径或完整 URL" spellcheck="false" autocomplete="off" placeholder="/接口路径，或粘贴完整 URL">
           </div>
           <button id="send-request" class="primary" title="发送请求 (Ctrl+Enter)"><svg><use href="#send"/></svg><span>发送</span></button>
         </div>
@@ -151,6 +156,10 @@
           <div id="settings" hidden>
             <label>请求超时 (ms) <input id="timeout" type="number" min="1" max="120000" required></label>
             <p>范围为 1 至 120000 毫秒，默认 15000 毫秒。</p>
+            <div class="row">
+              <button type="button" id="open-storage" class="border">存储位置</button>
+              <button type="button" id="open-retention" class="border">证据留存</button>
+            </div>
           </div>
         </div>
       </section>
@@ -324,8 +333,11 @@
     <div class="dialog-content">
       <label>切换或新建环境<select id="edit-env"></select></label>
       <label>环境名称<input id="env-name" maxlength="100" placeholder="如 本地开发"></label>
+      <label>前置 URL <span>（可选）</span><input id="env-base-url" spellcheck="false" autocomplete="off" placeholder="https://api.example.com:8443/v1" aria-describedby="env-base-hint"></label>
+      <p id="env-base-hint">对应 {{base_url}}，可带端口和路径前缀。修改后，使用此环境前置 URL 的请求都会生效。</p>
+      <p id="env-base-override" hidden>临时变量 base_url 正在覆盖当前环境的前置 URL。清除临时变量后才能使用上方地址。</p>
       <div id="env-rows"></div>
-      <p>环境变量可在请求中用 {{base_url}} 引用，明文保存在本机。密钥请填在下方。</p>
+      <p>其他变量用 {{变量名}} 引用。环境明文保存在本机，密钥请填在下方。</p>
       <div class="row">
         <button id="delete-env" class="danger">删除环境</button><div class="spacer"></div>
         <button id="save-env" class="border">保存并使用环境</button>

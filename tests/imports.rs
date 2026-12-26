@@ -284,6 +284,203 @@ components:
 }
 
 #[test]
+fn postman_base_conversion_is_opt_in_and_preserves_the_original_path_and_parameters() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let doc = json!({
+        "info":{"name":"Orders","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+        "variable":[
+            {"key":"baseUrl","value":"https://API.example.test:8443/v1/"},
+            {"key":"unused","value":"https://unused.example.test"}
+        ],
+        "item":[
+            {"name":"lookup","request":{
+                "url":{"raw":"{{baseUrl}}/orders/:id?lang=zh%20CN","variable":[{"key":"id","description":"订单号"}]}
+            }},
+            {"name":"absolute","request":"https://api.example.test:8443/files/a%2Fb/{{id}}?view=full"},
+            {"name":"custom","request":"{{otherHost}}/health"}
+        ]
+    });
+    let legacy = call(root, "preview_import", json!({"document":doc})).unwrap();
+    assert_eq!(legacy["items"][0]["url"], "{{baseUrl}}/orders/{{id}}");
+    assert_eq!(
+        legacy["items"][1]["url"],
+        "https://api.example.test:8443/files/a%2Fb/{{id}}"
+    );
+    let args = json!({"document":doc,"base_url":"","use_base_url":true});
+    let preview = call(root, "preview_import", args.clone()).unwrap();
+    assert_eq!(
+        preview["base_urls"],
+        json!(["https://api.example.test:8443"])
+    );
+    assert_eq!(preview["items"][0]["url"], "{{base_url}}/v1/orders/{{id}}");
+    assert_eq!(
+        preview["items"][1]["url"],
+        "{{base_url}}/files/a%2Fb/{{id}}"
+    );
+    assert_eq!(preview["items"][2]["url"], "{{otherHost}}/health");
+    assert_eq!(
+        call(root, "list_requests", json!({})).unwrap()["requests"],
+        json!([])
+    );
+    let data = call(root, "import_collection", args).unwrap();
+    assert_eq!(preview["items"], data["items"]);
+    assert_eq!(preview["base_urls"], data["base_urls"]);
+    let first = call(root, "get_request", json!({"id":data["ids"][0]})).unwrap();
+    let request = &first["request"];
+    assert_eq!(request["url"], "{{base_url}}/v1/orders/{{id}}");
+    assert_eq!(request["collection"], "Orders");
+    assert_eq!(request["query"], json!({"lang":"zh CN"}));
+    assert_eq!(request["parameter_docs"]["path.id"], "订单号");
+    let missing = call(root, "send_request", json!({"id":data["ids"][0]})).unwrap_err();
+    assert!(missing.contains("base_url"));
+    assert_eq!(
+        call(root, "list_history", json!({})).unwrap()["history"],
+        json!([])
+    );
+}
+
+#[test]
+fn apifox_and_openapi_keep_server_prefixes_and_do_not_merge_distinct_origins() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let apifox = json!({"apiCollection":[
+        {"name":"order","api":{"method":"get","path":"/orders/{id}","parameters":{
+            "path":[{"name":"id"}],"query":[{"name":"status","value":"open"}]
+        }}},
+        {"name":"list","api":{"method":"get","path":"https://qa.example.test/api/orders"}}
+    ]});
+    let converted = call(
+        root,
+        "import_collection",
+        json!({
+            "document":apifox,"base_url":"https://qa.example.test/api/","use_base_url":true
+        }),
+    )
+    .unwrap();
+    assert_eq!(converted["base_urls"], json!(["https://qa.example.test"]));
+    assert_eq!(
+        converted["items"][0]["url"],
+        "{{base_url}}/api/orders/{{id}}"
+    );
+    assert_eq!(converted["items"][1]["url"], "{{base_url}}/api/orders");
+    let saved = call(root, "get_request", json!({"id":converted["ids"][0]})).unwrap();
+    assert_eq!(saved["request"]["query"]["status"], "open");
+
+    let mut doc = json!({"openapi":"3.0.3",
+        "servers":[{"url":"https://qa.example.test:8443/v1/"}],
+        "paths":{"/orders/{id}":{"get":{}}}
+    });
+    let preview = call(
+        root,
+        "preview_import",
+        json!({"document":doc,"use_base_url":true}),
+    )
+    .unwrap();
+    assert_eq!(
+        preview["base_urls"],
+        json!(["https://qa.example.test:8443"])
+    );
+    assert_eq!(preview["items"][0]["url"], "{{base_url}}/v1/orders/{{id}}");
+    doc["paths"]["/users"] = json!({"get":{"servers":[{"url":"https://qa.example.test:9443/v2"}]}});
+    let imported = call(
+        root,
+        "import_collection",
+        json!({
+            "document":doc,"base_url":"https://override.example.test","use_base_url":true
+        }),
+    )
+    .unwrap();
+    assert!(imported["warnings"].to_string().contains("多个前置地址"));
+    assert_eq!(
+        imported["base_urls"],
+        json!([
+            "https://qa.example.test:8443",
+            "https://qa.example.test:9443"
+        ])
+    );
+    assert_eq!(
+        imported["items"][0]["url"],
+        "https://qa.example.test:8443/v1/orders/{{id}}"
+    );
+    assert_eq!(
+        imported["items"][1]["url"],
+        "https://qa.example.test:9443/v2/users"
+    );
+}
+
+#[test]
+fn postman_untrusted_or_conflicting_bases_do_not_become_shared_environment_values() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let doc = json!({
+        "variable":[
+            {"key":"base","value":"https://one.test"},
+            {"key":"dup","value":"https://one.test"},
+            {"key":"dup","value":"https://two.test"},
+            {"key":"userInfo","value":"https://user:do-not-persist@host.test"},
+            {"key":"unsafe","value":"https://host.test/?token=do-not-persist"},
+            {"key":"hidden","value":"https://do-not-persist.test","type":"secret"}
+        ],
+        "item":[
+            {"request":"{{base}}/orders"},{"request":"http://two.test/users"},
+            {"request":"{{dup}}/orders"},{"request":"{{userInfo}}/orders"},
+            {"request":"{{unsafe}}/orders"},{"request":"{{hidden}}/orders"}
+        ]
+    });
+    let data = call(
+        root,
+        "import_collection",
+        json!({"document":doc,"use_base_url":true}),
+    )
+    .unwrap();
+    assert_eq!(
+        data["base_urls"],
+        json!(["http://two.test", "https://one.test"])
+    );
+    assert!(data["warnings"].to_string().contains("多个前置地址"));
+    assert!(data["warnings"].to_string().contains("冲突"));
+    assert_eq!(data["count"], 6);
+    for (i, item) in data["items"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(item["url"], doc["item"][i]["request"]);
+    }
+    let duplicate = json!({
+        "variable":[{"key":"base_url","value":"https://one.test"},{"key":"base_url","value":"https://two.test"}],
+        "item":[{"request":"{{base_url}}/orders"},{"request":"https://three.test/users"}]
+    });
+    let blocked = call(
+        root,
+        "preview_import",
+        json!({"document":duplicate,"use_base_url":true}),
+    )
+    .unwrap();
+    assert_eq!(blocked["base_urls"], json!([]));
+    assert_eq!(blocked["items"][1]["url"], "https://three.test/users");
+    assert!(blocked["warnings"].to_string().contains("未替换"));
+}
+
+#[test]
+fn a_shared_base_requires_a_known_origin_before_converting_other_requests() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut input = json!({"use_base_url":true,"document":{"item":[
+        {"request":"{{base_url}}/orders"},
+        {"request":"https://other.example:8443/pay"}
+    ]}});
+    let preview = call(temp.path(), "preview_import", input.clone()).unwrap();
+    assert_eq!(preview["base_urls"], json!([]));
+    assert!(preview["warnings"].to_string().contains("未替换"));
+    assert_eq!(preview["items"][0]["url"], "{{base_url}}/orders");
+    assert_eq!(preview["items"][1]["url"], "https://other.example:8443/pay");
+
+    input["document"]["variable"] =
+        json!([{"key":"base_url","value":"https://other.example:8443/v1/"}]);
+    let known = call(temp.path(), "preview_import", input).unwrap();
+    assert_eq!(known["base_urls"], json!(["https://other.example:8443"]));
+    assert_eq!(known["items"][0]["url"], "{{base_url}}/v1/orders");
+    assert_eq!(known["items"][1]["url"], "{{base_url}}/pay");
+}
+
+#[test]
 fn invalid_input_and_overflow_do_not_write() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

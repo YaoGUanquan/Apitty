@@ -1,0 +1,18 @@
+.sc-workspace { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0,1fr); color: inherit }
+.sc-workspace .sc-row, .sc-workspace .sc-aliases { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; margin: 6px 0 }
+.sc-workspace .sc-row:has(> strong) { justify-content: space-between; align-items: center }
+.sc-workspace .sc-field { display: grid; gap: 5px; flex: 1 1 132px; min-width: 0; font-weight: normal }
+.sc-workspace .sc-field span { font-size: 12px; color: var(--muted) }
+.sc-workspace .sc-field :is(input, select) { min-width: 0; width: 100% }
+.sc-workspace .sc-card { margin: 10px 0; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 4px 13px 10px }
+.sc-workspace .sc-binding { border-left: 2px solid var(--accent); padding: 0 12px; margin: 10px 0 }
+.sc-workspace .sc-consent { display: flex; align-items: center; gap: 7px; font-size: 12px; padding: 7px 0; overflow-wrap: anywhere; cursor: pointer }
+.sc-workspace .sc-consent input { flex-shrink: 0 }
+.sc-workspace .sc-output:not(:empty) { background: var(--fill); padding: 6px 13px; border-radius: 8px; max-height: 250px; overflow: auto }
+.sc-workspace .sc-output p { margin: 4px 0; overflow-wrap: anywhere }
+.sc-workspace .sc-output p:first-child { color: var(--accent); font-weight: 600 }
+.sc-workspace h3 { margin: 18px 0 4px }
+@media (max-width: 640px) {
+  .sc-workspace .sc-field { flex-basis: min(100%, 165px) }
+  .sc-workspace .sc-row > button { padding-inline: 7px }
+}
