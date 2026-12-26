@@ -1,24 +1,42 @@
 # Apitty
 
-> 用一个 Rust 可执行文件调试 HTTP 接口、运行回归测试，并把验收报告交给 QA。
+> 用 Rust 编写的本地 API 工作台，支持接口调试、批量回归、提测与复测。
 
-你可以在 Windows 桌面或浏览器中编辑请求，也可以让 Codex 等客户端通过 MCP 调用 Apitty。工作台、内置 AI 助手和 MCP 共用本地 SQLite 工作区。开发者通过 MCP 发起提测后，测试人员可以在同一工作区按报告编号补录人工检查结果。
+Apitty 把 **Windows 桌面工作台、浏览器界面和 MCP 服务** 打包在一个可执行文件里。你可以在工作台调通一个接口，让 Codex 按同一份请求模板跑回归，再由测试人员打开报告，补录人工检查结果。请求、环境和报告保存在本机的 SQLite 工作区。
 
-[快速开始](#快速开始) · [接入 Codex](#接入-codex) · [功能指南](#功能指南) · [提测与复测](docs/delivery.md) · [更新与备份](docs/workspace.md)
+**[下载 Windows x64 版](https://github.com/YaoGUanquan/Apitty/releases/latest)** · [快速开始](#快速开始) · [功能指南](#功能指南) · [接入 Codex](#接入-codex) · [提测与复测](docs/delivery.md) · [更新与备份](docs/workspace.md)
 
 ## 界面预览
 
-点击图片查看原图。以下是 0.2.0 的本地回显示例。
+点击截图查看原图。以下示例使用 `main` 分支构建的工作台和本地测试数据。
 
 <table>
   <tr>
     <td width="50%">
-      <a href="docs/workbench.png"><img src="docs/workbench.png" width="480" alt="浅色工作台：发送 JSON 请求，检查回显正文和断言"></a>
-      <p align="center"><b>浅色主题</b> · 请求编辑与响应检查</p>
+      <a href="https://github.com/YaoGUanquan/Apitty/raw/main/docs/workbench.png">
+        <img src="docs/workbench.png" width="440" alt="工作台中编辑 JSON 请求并查看本地回显结果">
+      </a>
+      <p align="center"><b>1. 调试接口</b><br>发送订单 JSON，核对回显内容和耗时</p>
     </td>
     <td width="50%">
-      <a href="docs/dark.png"><img src="docs/dark.png" width="480" alt="深色工作台：请求集、调试标签和右侧 AI 助手"></a>
-      <p align="center"><b>深色主题</b> · 请求集与 AI 助手</p>
+      <a href="https://github.com/YaoGUanquan/Apitty/raw/main/docs/import.png">
+        <img src="docs/import.png" width="440" alt="从 OpenAPI 文档预览可导入的接口列表">
+      </a>
+      <p align="center"><b>2. 导入接口</b><br>从 OpenAPI 文档预览 6 个订单与物流接口</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="https://github.com/YaoGUanquan/Apitty/raw/main/docs/dark.png">
+        <img src="docs/dark.png" width="440" alt="深色工作台中的请求分组与批量测试结果">
+      </a>
+      <p align="center"><b>3. 批量回归</b><br>在同一环境运行 12 个请求，逐条查看结果</p>
+    </td>
+    <td width="50%">
+      <a href="https://github.com/YaoGUanquan/Apitty/raw/main/docs/delivery.png">
+        <img src="docs/delivery.png" width="440" alt="结果与复测页面中的提测报告和用例明细">
+      </a>
+      <p align="center"><b>4. 提测与复测</b><br>HTTP 返回 200，支付状态却与预期不符</p>
     </td>
   </tr>
 </table>
@@ -28,11 +46,41 @@
 - **一次保存，多处执行**：在工作台保存请求，切换环境或通过 MCP 按编号运行。MCP 可独立启动，无需打开桌面窗口。
 - **检查业务结果**：除了 HTTP 状态码，还能验证响应中的字段、文本和耗时。即使接口返回 `200`，字段值不符也会判为失败。
 - **从提测到复测**：先预览影响范围和写操作，确认后执行。修复后可只重跑失败用例和必要的前置步骤，对照上次结果。
-- **复用现有接口资料**：从 Apifox、Postman、OpenAPI 或 Swagger 导入模板，也能将流量记录转为可编辑的请求。
+- **从流量还原请求**：从代理记录或 HAR 中挑出一条 HTTP 请求，转成模板，补上断言后保存为回归用例。
+
+## 支持的格式
+
+| 来源 | 可以读取 | 可以导出 |
+| --- | --- | --- |
+| [Apifox 与 Postman](docs/imports.md) | Apifox 项目 JSON、Postman Collection 2.x | Postman Collection 2.1 JSON，两种工具均可导入 |
+| [接口文档](docs/contracts.md) | OpenAPI 3、Swagger 2 的 JSON 或 YAML 文档可导入为请求 | Markdown、OpenAPI JSON |
+| [流量记录](docs/traffic.md) | HAR、PCAP、PCAPNG、Wirefin 会话 | 有 HTTP 请求内容的记录可导出为 HAR |
+| [提测与验收](docs/delivery.md) | 测试计划和用例数据 | Markdown 报告、JSON 结果、脱敏证据包 |
+
+导入接口时会先预览转换结果。环境值、鉴权方案和前后置脚本不会随集合迁移，详见[格式支持与转换限制](docs/imports.md#支持范围与限制)。
+
+## 功能指南
+
+- **[请求调试](docs/requests.md)**：按分组管理接口，切换环境和前置 URL，编辑查询参数、请求头及正文。支持 JSON、XML、表单、[二进制文件和 multipart 上传](docs/attachments.md)。
+- **[批量回归](docs/requests.md#在工作台发送和保存)**：勾选已保存的请求，检查状态码、耗时、文本和 JSON 字段。可在历史中回看响应，也可[批量清理选中的条目](docs/requests.md#批量删除)。
+- **[契约与用例](docs/contracts.md)**：从接口定义或运行记录生成文档草稿，保留人工说明，对比版本差异，生成待审阅的测试用例。
+- **[场景与权限](docs/scenarios.md)**：把上一步的响应字段传给下一步，检查业务状态，按不同角色验证访问权限。
+- **[提测与复测](docs/delivery.md)**：组合自动用例和人工验收项，记录缺陷和证据，按失败项复测。可分别设置[报告、文档和导出文件的保存位置](docs/outputs.md)。
+- **[测试中心](docs/testing.md)**：用多组数据验证同一接口，设置并发和限速，查看耗时分布与错误数。也可[运行本地项目测试](docs/runner.md)并检查覆盖率。
+- **[流量分析](docs/traffic.md)**：按地址、请求方法、状态码或耗时筛选会话，查看时间线。HTTPS 隧道仅记录连接信息。
+- **[AI 助手](docs/assistant.md)**：在工作台配置模型，审阅工具参数并确认执行；也可以通过 [MCP 接入 Codex](#接入-codex)。
 
 ## 快速开始
 
-已有 Windows 程序时，双击 `apitty.exe` 即可。可在 [GitHub Releases](https://github.com/YaoGUanquan/Apitty/releases) 查看正式版；如果没有发布包，请按下面的步骤构建。升级已有工作区前，请先[退出旧进程并备份数据](docs/workspace.md#升级旧工作区)。
+Windows x64 用户可从 [GitHub Releases](https://github.com/YaoGUanquan/Apitty/releases/latest) 下载 `apitty-windows-x86_64.exe`，双击启动。升级已有工作区前，请先[退出旧进程并备份数据](docs/workspace.md#升级旧工作区)。要使用 `main` 上尚未发布的功能，请从源码构建。
+
+### 发送第一条请求
+
+1. 点击左侧 **本地示例 → 提交 JSON**，再点 **发送**（`Ctrl+Enter`）。示例请求发往工作台自己的 `/echo`。
+2. 在响应区查看 `200` 和返回的 `body.hello`。打开 **断言**，确认值为 `Apitty`。
+3. 按 `Ctrl+S` 保存请求。再保存一条 **查询参数**，点 **批量测试**，勾选两条请求一起运行。
+
+桌面默认使用随机端口。重启后要继续使用已保存的 `/echo` 地址，可以用 `serve 8090` [固定端口](docs/workspace.md#启动方式)。
 
 ### 从源码构建
 
@@ -50,14 +98,6 @@ cargo build --locked --release
 | Windows 浏览器 | `.\target\release\apitty.exe serve 8090` | 打开 `http://127.0.0.1:8090/` |
 | Linux 浏览器 | `./target/release/apitty serve 8090` | 打开同一地址，按 `Ctrl+C` 停止 |
 | MCP 客户端 | 给可执行文件传入 `mcp` 参数 | 客户端通过标准输入输出启动服务，不监听端口 |
-
-### 发送第一条请求
-
-1. 点击左侧 **本地示例 → 提交 JSON**，再点 **发送**（`Ctrl+Enter`）。示例请求发往工作台自己的 `/echo`。
-2. 在响应区查看 `200` 和返回的 `body.hello`。打开 **断言**，确认值为 `Apitty`。
-3. 按 `Ctrl+S` 保存请求。再保存一条 **查询参数**，点 **批量测试**，勾选两条请求一起运行。
-
-桌面默认使用随机端口。要在重启后重复使用已保存的 `/echo` 地址，可用上面的 `serve 8090` 固定端口。管理本地示例和历史记录见[批量删除](docs/requests.md#批量删除)。
 
 ## 接入 Codex
 
@@ -84,19 +124,6 @@ codex mcp get apitty
 > 对已保存的本地回显接口做 20 次压测，并发 2，每秒最多启动 5 次。用同一进程轮询到结束，给出通过数、失败数、P95、状态码分布和报告编号。
 
 </details>
-
-## 功能指南
-
-| 你想做什么 | 工作台入口 | 操作指南 |
-| --- | --- | --- |
-| 调试接口、切换环境、设置请求头和断言 | 请求集 → 请求编辑器 | [请求与批量回归](docs/requests.md) · [文件上传](docs/attachments.md) |
-| 导入已有接口，导回 Apifox 或 Postman | 导入接口 / 文档 | [格式支持与转换限制](docs/imports.md) |
-| 维护接口文档，按变更生成回归用例 | 提测 → 契约文档 | [契约与用例](docs/contracts.md) |
-| 串联多步请求，检查角色权限 | 提测 → 场景与权限 | [场景与权限回归](docs/scenarios.md) |
-| 发起提测，补录人工结果，复测失败项 | 提测 → 结果与复测 | [完整验收示例](docs/delivery.md) · [报告保存位置](docs/outputs.md) |
-| 运行黑盒用例、压测或本地项目测试 | 测试中心 | [压测与覆盖率](docs/testing.md) · [白盒测试](docs/runner.md) |
-| 分析代理、HAR、PCAP/PCAPNG 和 Wirefin 流量 | 流量 | [筛选与转为请求](docs/traffic.md) |
-| 在工作台内用自然语言调用工具 | AI 助手 → 模型设置 | [模型配置和执行确认](docs/assistant.md) |
 
 ## 工作区与数据安全
 
