@@ -130,6 +130,26 @@ fn saving_an_existing_environment_replaces_removed_variables() -> Result<()> {
 }
 
 #[test]
+fn unfinished_transactions_cannot_leak_into_another_operation() -> Result<()> {
+    let dir = tempdir()?;
+    let path = dir.path().join("workspace.db");
+    let store = Store::open(&path)?;
+    let other = Store::open(&path)?;
+    let id = store.save_request(None, &Request::default())?.id;
+    {
+        let mut db = store.db()?;
+        let mut tx = db.transaction()?;
+        tx.execute(sql::DELETE_REQUEST, [id])?;
+        // Simulate a caller leaving a transaction open at release.
+        tx.set_drop_behavior(rusqlite::DropBehavior::Ignore);
+    }
+    assert_eq!(store.get_request(id)?.id, id);
+    other.delete_request(id)?;
+    assert!(store.get_request(id).is_err());
+    Ok(())
+}
+
+#[test]
 fn writer_gate_is_bounded_and_released_before_commit_and_on_error() -> Result<()> {
     let dir = tempdir()?;
     let store = Store::open(&dir.path().join("workspace.db"))?;

@@ -71,7 +71,7 @@ pub(super) fn start(app: &App, a: Value, local: bool) -> Result<Value> {
         load: Default::default(),
         assistant: Default::default(),
         allowed: app.allowed.clone(),
-        client: OnceLock::new(),
+        client: app.client.clone(),
     };
     let wait = flag(&a, "wait");
     let task = move || {
@@ -242,7 +242,11 @@ fn execute_request(app: &App, c: &Value, env: &str, a: &Value) -> Result<Value> 
     if let Some(s) = &exp.contains {
         pairs.push(("contains", "", json!(s), json!(r.body.contains(s))));
     }
-    let data = serde_json::from_str::<Value>(&r.body).ok();
+    let data = if exp.json_equals.is_empty() {
+        None
+    } else {
+        serde_json::from_str::<Value>(&r.body).ok()
+    };
     for (pointer, v) in &exp.json_equals {
         let actual = data
             .as_ref()

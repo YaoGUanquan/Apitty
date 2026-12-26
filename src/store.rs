@@ -1,5 +1,5 @@
 //! File-backed storage shared by the desktop, HTTP and stdio processes.
-//! Each operation releases its connection before returning to the caller.
+//! Each operation borrows a connection, never a cached result or transaction.
 
 mod reports;
 mod revisions;
@@ -11,10 +11,13 @@ use crate::model::{Environment, Request, RequestSummary, Run, RunSummary, SavedR
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OpenFlags, Row, Statement, Transaction, TransactionBehavior, params};
 use std::fs::{File, TryLockError};
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const HISTORY_CAP: usize = 500;
+const MAX_IDLE_CONNECTIONS: usize = 4;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn max_id_before(before: Option<i64>) -> i64 {
@@ -22,11 +25,50 @@ fn max_id_before(before: Option<i64>) -> i64 {
 }
 
 #[derive(Clone)]
-pub struct Store(PathBuf);
+pub struct Store {
+    path: PathBuf,
+    idle: Arc<Mutex<Vec<Connection>>>,
+}
+
+// Cache idle handles only. A nested lookup or concurrent job can always open
+// another handle, and no mutex is held while SQLite waits for a writer.
+pub(crate) struct Db<'a> {
+    store: &'a Store,
+    connection: Option<Connection>,
+}
+
+impl Deref for Db<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.connection.as_ref().unwrap()
+    }
+}
+
+impl DerefMut for Db<'_> {
+    fn deref_mut(&mut self) -> &mut Connection {
+        self.connection.as_mut().unwrap()
+    }
+}
+
+impl Drop for Db<'_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking()
+            && self.is_autocommit()
+            && let Ok(mut idle) = self.store.idle.lock()
+            && idle.len() < MAX_IDLE_CONNECTIONS
+        {
+            idle.push(self.connection.take().unwrap());
+        }
+    }
+}
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
-        let store = Self(std::path::absolute(path)?);
+        let store = Self {
+            path: std::path::absolute(path)?,
+            idle: Default::default(),
+        };
         let mut db = store.connect(OpenFlags::SQLITE_OPEN_CREATE)?;
         // Lock before inspecting the schema: the UI and MCP can both be the
         // first client to start. Never initialize an unrelated SQLite file.
@@ -49,11 +91,13 @@ impl Store {
         }
         ensure!(version == 3, "不支持的 Apitty 数据库版本：{version}");
         tx.commit()?;
+        store.idle.lock().unwrap().push(db);
         Ok(store)
     }
 
     fn connect(&self, extra: OpenFlags) -> Result<Connection> {
-        let db = Connection::open_with_flags(&self.0, OpenFlags::SQLITE_OPEN_READ_WRITE | extra)?;
+        let db =
+            Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_WRITE | extra)?;
         db.busy_timeout(BUSY_TIMEOUT)?;
         Ok(db)
     }
@@ -98,11 +142,19 @@ impl Store {
     }
 
     pub fn path(&self) -> &Path {
-        &self.0
+        &self.path
     }
 
-    pub(crate) fn db(&self) -> Result<Connection> {
-        self.connect(OpenFlags::empty())
+    pub(crate) fn db(&self) -> Result<Db<'_>> {
+        let cached = self.idle.lock().unwrap().pop();
+        let connection = match cached {
+            Some(db) => db,
+            None => self.connect(OpenFlags::empty())?,
+        };
+        Ok(Db {
+            store: self,
+            connection: Some(connection),
+        })
     }
 
     pub fn save_request(&self, id: Option<i64>, request: &Request) -> Result<SavedRequest> {

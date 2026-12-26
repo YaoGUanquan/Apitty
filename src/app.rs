@@ -2,7 +2,12 @@ use crate::{http, mcp, model::*, privacy, server, store::Store};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json, to_value};
-use std::{env, path::PathBuf, sync::OnceLock, time::SystemTime};
+use std::{
+    env,
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+    time::SystemTime,
+};
 use url::Url;
 mod contracts;
 mod delivery;
@@ -75,7 +80,7 @@ pub fn start() -> Result<()> {
                 })
                 .transpose()?,
         )?,
-        client: OnceLock::new(),
+        client: Default::default(),
     };
     if cmd == "mcp" {
         return mcp::serve(&app);
@@ -134,7 +139,7 @@ pub struct App {
     load: testing::Load,
     assistant: crate::assistant::Assistant,
     allowed: Vec<String>,
-    client: OnceLock<reqwest::blocking::Client>,
+    client: Arc<OnceLock<reqwest::blocking::Client>>,
 }
 
 #[derive(Deserialize)]
