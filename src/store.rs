@@ -1,6 +1,7 @@
 //! File-backed storage shared by the desktop, HTTP and stdio processes.
 //! Each operation releases its connection before returning to the caller.
 
+mod reports;
 mod sql;
 #[cfg(test)]
 mod tests;
@@ -28,13 +29,18 @@ impl Store {
         // first client to start. Never initialize an unrelated SQLite file.
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let app: i32 = tx.query_row(sql::APPLICATION_ID, [], |row| row.get(0))?;
-        let version: i32 = tx.query_row(sql::VERSION, [], |row| row.get(0))?;
+        let mut version: i32 = tx.query_row(sql::VERSION, [], |row| row.get(0))?;
         if app == 0 && version == 0 && tx.query_row(sql::EMPTY, [], |row| row.get::<_, bool>(0))? {
             tx.execute_batch(sql::INITIALIZE)?;
+            version = 1;
         } else {
             ensure!(app == 0x41505459, "所选文件不是 Apitty 数据库");
-            ensure!(version == 1, "不支持的 Apitty 数据库版本：{version}");
         }
+        if version == 1 {
+            tx.execute_batch(include_str!("store/002_testing.sql"))?;
+            version = tx.query_row(sql::VERSION, [], |row| row.get(0))?;
+        }
+        ensure!(version == 2, "不支持的 Apitty 数据库版本：{version}");
         tx.commit()?;
         Ok(store)
     }
@@ -83,6 +89,27 @@ impl Store {
         let db = self.db()?;
         let mut stmt = db.prepare(sql::GET_REQUEST)?;
         Self::read_request(&mut stmt, id)
+    }
+
+    pub fn import_requests(&self, requests: &[Request]) -> Result<Vec<i64>> {
+        let mut db = self.db()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut ids = Vec::with_capacity(requests.len());
+        {
+            let mut insert = tx.prepare(sql::INSERT_REQUEST)?;
+            for request in requests {
+                insert.execute(params![
+                    request.name,
+                    request.collection,
+                    request.method,
+                    request.url,
+                    serde_json::to_string(request)?,
+                ])?;
+                ids.push(tx.last_insert_rowid());
+            }
+        }
+        tx.commit()?;
+        Ok(ids)
     }
 
     pub fn get_requests(&self, ids: &[i64]) -> Result<Vec<SavedRequest>> {

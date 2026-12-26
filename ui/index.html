@@ -33,6 +33,10 @@
     <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></symbol>
     <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="flow" viewBox="0 0 24 24"><path d="M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4"/></symbol>
+    <symbol id="import" viewBox="0 0 24 24"><path d="M3 15v5h18v-5M12 3v13m-5-5 5 5 5-5"/></symbol>
+    <symbol id="stars" viewBox="0 0 24 24"><path d="m10 4 2.5 7 6 2-6 2-2.5 7-2.5-7-6-2 6-2L10 4ZM19 2v6m-3-3h6"/></symbol>
   </svg>
 
   <header>
@@ -46,7 +50,10 @@
       <button id="open-env" class="icon" title="环境与临时变量" aria-label="环境与临时变量"><svg><use href="#sliders"/></svg></button>
     </div>
     <button id="open-batch" aria-label="批量测试" title="批量测试"><svg><use href="#run"/></svg><span>批量测试</span></button>
+    <button id="open-tests" title="测试中心 · 压测、黑盒、白盒" aria-label="测试中心"><svg><use href="#pulse"/></svg><span>测试中心</span></button>
+    <button id="open-traffic" title="流量分析" aria-label="流量分析"><svg><use href="#flow"/></svg><span>流量</span></button>
     <button id="open-mcp" aria-label="连接 MCP" title="连接 MCP"><svg><use href="#plug"/></svg>MCP</button>
+    <button id="open-ai" aria-pressed="false" title="AI 助手" aria-label="AI 助手"><svg><use href="#stars"/></svg><span>AI 助手</span></button>
     <button id="theme" class="icon" aria-label="切换主题" title="切换主题"><svg><use href="#moon"/></svg></button>
   </header>
   <div class="workspace">
@@ -61,6 +68,7 @@
         <button class="icon" id="refresh-list" title="同步本地数据" aria-label="同步本地数据"><svg><use href="#refresh"/></svg></button>
       </div>
       <div id="sidebar-list"></div>
+      <button id="open-import" class="border" title="导入 Apifox、Postman 或 OpenAPI"><svg><use href="#import"/></svg>导入接口</button>
       <button id="new-side" class="border"><svg><use href="#add"/></svg>新建请求</button>
       <button id="clear-history" class="border" hidden><svg><use href="#trash"/></svg>清空历史记录</button>
     </aside>
@@ -95,23 +103,39 @@
           <button data-edit="headers">请求头<span></span></button>
           <button data-edit="body">请求体<span></span></button>
           <button data-edit="expect">断言<span></span></button>
+          <button data-edit="docs">文档</button>
           <button data-edit="settings">设置</button>
         </nav>
         <div id="edit-content">
+          <div id="docs" hidden></div>
           <div id="query"></div>
           <div id="headers" hidden>
             <div id="header-rows"></div>
             <p>密钥请使用占位符，如 Bearer {{token}}，实际值在「环境与临时变量」里填写。</p>
           </div>
           <div id="body" hidden>
-            <div class="row">
+            <div class="row payload-tools">
               <select id="body-type" aria-label="请求体格式">
+                <option value="none">无请求体</option>
                 <option value="json">JSON</option><option value="text">纯文本</option>
+                <option value="xml">XML</option>
                 <option value="form">x-www-form-urlencoded</option>
+                <option value="binary">二进制文件</option>
+                <option value="multipart">multipart/form-data</option>
               </select>
               <button id="format" class="subtle">格式化 JSON</button>
+              <button id="attach-file" class="subtle" hidden><svg><use href="#add"/></svg>选择文件</button>
+              <button id="recent-attachments" class="subtle" hidden>本次导入</button>
+              <input id="file-picker" type="file" hidden>
+              <span id="payload-progress" role="status"></span>
             </div>
+            <p id="payload-empty" hidden>此请求不发送请求体。</p>
             <textarea id="body-input" aria-label="请求体" spellcheck="false" autocomplete="off"></textarea>
+            <div id="payload-files" hidden>
+              <div id="attachment-list"></div>
+              <p id="file-info"></p>
+            </div>
+            <div id="multipart-fields" hidden></div>
           </div>
           <div id="expect" hidden>
             <div class="row fields">
@@ -157,6 +181,27 @@
         <div id="result" hidden></div>
       </section>
     </main>
+    <section id="assistant" hidden aria-label="AI 助手">
+      <div class="row ai-title">
+        <svg><use href="#stars"/></svg><strong>AI 助手</strong>
+        <div class="spacer"></div>
+        <button id="ai-reset" class="icon" title="新对话" aria-label="新对话"><svg><use href="#add"/></svg></button>
+        <button id="ai-settings" class="icon" title="模型设置" aria-label="模型设置"><svg><use href="#sliders"/></svg></button>
+        <button id="ai-close" class="icon" title="收起助手" aria-label="收起助手"><svg><use href="#close"/></svg></button>
+      </div>
+      <div id="ai-feed" aria-live="polite"></div>
+      <div id="ai-composer">
+        <div class="row">
+          <select id="ai-mode" aria-label="助手模式"><option value="agent">助手 · 逐次确认</option><option value="ask">仅问答</option></select>
+          <button id="ai-context" class="link" title="插入前预览当前请求，不含临时变量">+ 当前接口</button>
+        </div>
+        <textarea id="ai-input" aria-label="发送给模型的内容" placeholder="输入问题，或描述要创建的接口…&#10;Enter 发送 · Shift + Enter 换行"></textarea>
+        <div class="row">
+          <button class="link truncate" id="ai-model">配置模型</button>
+          <div class="spacer"></div><button id="ai-send" class="primary">发送</button>
+        </div>
+      </div>
+    </section>
   </div>
   <footer>
     <span id="local-status"></span>
@@ -166,6 +211,69 @@
     <span id="version"></span>
   </footer>
 
+  <dialog id="ai-dialog">
+    <div class="row"><h2>模型设置</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <div class="dialog-content">
+      <p>支持兼容 Chat Completions 的云端或本地模型。仅发送对话及你选择附加的内容。</p>
+      <label>服务地址<input id="ai-endpoint" type="url" placeholder="https://api.example.com/v1" spellcheck="false"></label>
+      <label>模型名称<input id="ai-name" placeholder="服务提供的模型 ID" spellcheck="false"></label>
+      <label>API 密钥<input id="ai-key" type="password" autocomplete="off" placeholder="本地模型可留空"></label>
+      <label id="ai-persist"><input id="ai-remember" type="checkbox"> 用当前 Windows 账户加密记住新密钥</label>
+      <label id="ai-forget"><input id="ai-clear" type="checkbox"> 清除现有密钥</label>
+      <p>更换服务地址会清除旧密钥。助手模式需要模型支持工具调用；问答模式只发送文本。</p>
+    </div>
+    <div class="actions"><button class="dismiss">取消</button><button id="ai-save" class="primary">保存设置</button></div>
+  </dialog>
+  <dialog id="test-dialog">
+    <div class="row"><h2>测试中心</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <nav id="test-nav" class="nav" aria-label="测试类型">
+      <button data-test="load" aria-pressed="true">压力测试</button>
+      <button data-test="cases">黑盒用例</button>
+      <button data-test="whitebox">白盒测试</button>
+      <button data-test="coverage">覆盖率</button>
+      <button data-test="reports">测试报告</button>
+    </nav>
+    <div class="dialog-content">
+      <div class="row" id="test-target"></div>
+      <div id="test-load">
+        <div class="test-fields">
+          <label>请求总数<input id="test-total" type="number" min="1" max="10000" required></label>
+          <label>并发数<input id="test-concurrency" type="number" min="1" max="32" required></label>
+          <label>每秒上限<input id="test-rate" type="number" min="1" max="200" required></label>
+        </div>
+        <p>使用当前环境和断言。仅测试已获授权的目标；重复请求可能多次写入数据。停止后等待已发请求结束。</p>
+      </div>
+      <div id="test-cases" hidden>
+        <div class="row"><h3>输入与预期 · JSON 数组</h3><button id="case-example" class="link">插入示例</button></div>
+        <textarea id="case-input" aria-label="黑盒用例" spellcheck="false"></textarea>
+        <label><input id="case-stop" type="checkbox"> 遇到失败即停止</label>
+        <p>每例可覆盖 variables、query、headers，或替换 body 字符串与 expect 断言。不指定时沿用当前接口。</p>
+      </div>
+      <div id="test-whitebox" hidden>
+        <label>项目测试<select id="test-profile" aria-label="已登记的项目测试"></select></label>
+        <p id="test-profile-note"></p>
+      </div>
+      <div id="test-coverage" hidden>
+        <div class="test-fields">
+          <label>最低行覆盖率 (%)<input id="test-min_coverage" type="number" min="0" max="100" step="any" required></label>
+          <label>按文件路径过滤<input id="cov-filter" placeholder="可选，包含文本"></label>
+          <label>关联历史编号<input id="cov-run" type="number" min="1" placeholder="可选"></label>
+        </div>
+        <p>导入测试环境生成的 LCOV、JaCoCo XML 或 Cobertura XML。关联编号用于追溯，不会自动归因。</p>
+        <input id="cov-file" aria-label="覆盖率报告文件" type="file" accept=".info,.lcov,.xml,.txt">
+        <textarea id="cov-data" aria-label="覆盖率数据" placeholder="或直接粘贴覆盖率内容…" spellcheck="false"></textarea>
+      </div>
+      <div id="test-reports" hidden></div>
+      <div id="test-results" aria-live="polite"></div>
+    </div>
+    <div class="actions">
+      <button id="save-defaults" class="link">存为默认值</button>
+      <div class="spacer"></div>
+      <button id="test-export" class="border" hidden>导出 JSON</button>
+      <button id="test-stop" class="danger border" hidden>停止压测</button>
+      <button id="test-start" class="primary">开始压测</button>
+    </div>
+  </dialog>
   <dialog id="env-dialog">
     <div class="row"><h2>环境与临时变量</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
     <div class="dialog-content">
@@ -207,6 +315,13 @@
       <h3>连接后，试着告诉模型</h3>
       <p class="prompt">用 Apitty 列出我的请求集，让我选择要测的接口。执行批量测试，逐条报告状态码、耗时和失败原因。</p>
       <p>只连接受信任的客户端。模型可通过本机网络发送请求，并读写本地工作区。</p>
+    </div>
+  </dialog>
+  <dialog id="attachment-dialog" aria-labelledby="attachment-title">
+    <div class="row"><h2 id="attachment-title">本次导入的附件</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <div class="dialog-content">
+      <p>只显示本窗口导入的附件。关闭窗口后列表会清空，文件仍留在本地工作区。删除前请确认其他窗口或 MCP 请求没有使用它。</p>
+      <div id="recent-files"></div>
     </div>
   </dialog>
   <dialog id="confirm-dialog">

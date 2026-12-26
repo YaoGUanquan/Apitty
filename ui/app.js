@@ -88,6 +88,7 @@ async function call(name, args = {}) {
   }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `操作失败 (${response.status})`);
+  markToolAttachments(name, args);
   return data;
 }
 
@@ -171,7 +172,7 @@ function draftOf(request = {}) {
   return {
     name: request.name || '', collection: request.collection || '', method: request.method || 'GET',
     url: request.url || '', query: Object.entries(request.query || {}), headers: Object.entries(request.headers || {}),
-    body: request.body ?? '', bodyType: request.body_type || 'json', timeout: request.timeout_ms ?? 15000,
+    ...payloadDraft(request), ...docsDraft(request), timeout: request.timeout_ms ?? 15000,
     status: expect.status ?? '', contains: expect.contains ?? '', maxMs: expect.max_ms ?? '',
     assertions: Object.entries(expect.json_equals || {}).map(([key, value]) => [key, JSON.stringify(value)])
   };
@@ -181,7 +182,7 @@ function capture() {
   current.draft = {
     name: $('name').value, collection: $('collection').value, method: $('method').value,
     url: $('url').value, query: readRows('query'), headers: readRows('header-rows'),
-    body: $('body-input').value, bodyType: $('body-type').value, timeout: $('timeout').value,
+    ...readPayload(), ...readDocs(), timeout: $('timeout').value,
     status: $('status').value, contains: $('contains').value, maxMs: $('max-ms').value,
     assertions: readRows('expect-rows')
   };
@@ -205,7 +206,7 @@ function requestOfEditor() {
   return {
     name: d.name.trim(), collection: d.collection.trim(), method: d.method, url: d.url.trim(),
     query: toObject(d.query, '参数'), headers: toObject(d.headers, '请求头'),
-    body: d.body || null, body_type: d.bodyType, timeout_ms: Number(d.timeout),
+    ...payloadRequest(d), ...docsRequest(d), timeout_ms: Number(d.timeout),
     expect: {
       status: d.status ? Number(d.status) : null, contains: d.contains || null,
       max_ms: d.maxMs ? Number(d.maxMs) : null, json_equals: toObject(d.assertions, 'JSON Pointer', true)
@@ -227,26 +228,22 @@ function editorIndicators() {
   const count = id => readRows(id).filter(([a, b]) => a || b).length;
   const assertionCount = count('expect-rows') + ['status', 'max-ms', 'contains'].filter(id => $(id).value).length;
   for (const [id, value] of Object.entries({
-    query: count('query'), headers: count('header-rows'), body: $('body-input').value ? '•' : '', expect: assertionCount
+    query: count('query'), headers: count('header-rows'), body: payloadIndicators(), expect: assertionCount
   })) {
     document.querySelector(`[data-edit="${id}"] span`).textContent = value || '';
   }
   $('method').dataset.method = $('method').value;
-  $('format').hidden = $('body-type').value !== 'json';
-  $('body-input').placeholder = {
-    json: '{\n  "name": "Apitty"\n}', text: '输入文本', form: 'name=Apitty&lang=zh'
-  }[$('body-type').value];
 }
 
 function renderEditor() {
   const d = current.draft;
+  renderDocs(d);
   $('collection').value = d.collection;
   $('name').value = d.name;
   $('url').value = d.url;
   $('method').value = d.method;
   $('timeout').value = d.timeout;
-  $('body-input').value = d.body;
-  $('body-type').value = d.bodyType;
+  renderPayload(d);
   $('status').value = d.status;
   $('max-ms').value = d.maxMs;
   $('contains').value = d.contains;
@@ -300,7 +297,7 @@ function renderTabs() {
 }
 
 function selectTab(tab) {
-  if (current && current !== tab) capture();
+  if (current) capture();
   current = tab;
   if (narrow.matches) setSidebar(false);
   expandResult(false);
@@ -312,7 +309,7 @@ function selectTab(tab) {
 
 function openTab({id, request, run, dirty = false, section = 'query'} = {}) {
   if (tabs.length >= 16) return notify('已打开 16 个请求，请先关闭不再使用的标签。');
-  if (current && !current.id && !current.run && !current.dirty && !current.busy && !current.error && (request || run)) {
+  if (current && !current.id && !current.run && !current.dirty && !current.busy && !current.uploading && !current.error && (request || run)) {
     tabs.splice(tabs.indexOf(current), 1);
   }
   const tab = {id, run, dirty, section, draft: draftOf(request), revision: 0, view: 'pretty'};
@@ -322,7 +319,7 @@ function openTab({id, request, run, dirty = false, section = 'query'} = {}) {
 }
 
 async function closeTab(tab, discard = false) {
-  if (tab.busy || tab.saving) return notify('请等待操作完成');
+  if (tab.busy || tab.saving || tab.uploading) return notify('请等待操作完成');
   if (tab.dirty && !discard && !await confirmAction('关闭未保存的请求？', '此标签中的更改将丢失。')) return;
   const index = tabs.indexOf(tab);
   tabs.splice(index, 1);
@@ -401,7 +398,7 @@ $('save-request').onclick = () => perform(async () => {
 });
 $('delete').onclick = () => perform(async () => {
   const tab = current;
-  if (tab.busy || tab.saving) return notify('请等待操作完成');
+  if (tab.busy || tab.saving || tab.uploading) return notify('请等待操作完成');
   if (!await confirmAction('删除此请求？', `将从请求集中移除「${tabName(tab)}」并关闭该标签。`)) return;
   await call('delete_request', {id: tab.id});
   await closeTab(tab, true);
@@ -558,10 +555,10 @@ $('history-tab').onclick = () => selectSidebar(true);
 $('refresh-list').onclick = () => perform(async () => {
   await refresh();
   const tab = current;
-  if (!tab.id || tab.dirty || tab.saving || tab.busy) return;
+  if (!tab.id || tab.dirty || tab.saving || tab.busy || tab.uploading) return;
   if (requests.some(item => item.id === tab.id)) {
     const saved = await call('get_request', {id: tab.id});
-    if (tab !== current || tab.dirty || tab.saving || tab.busy) return;
+    if (tab !== current || tab.dirty || tab.saving || tab.busy || tab.uploading) return;
     tab.draft = draftOf(saved.request);
   } else {
     tab.id = undefined;
@@ -858,7 +855,7 @@ useTheme(theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').m
 narrow.onchange = () => setSidebar(!narrow.matches);
 setSidebar(!narrow.matches);
 document.onkeydown = event => {
-  if (event.isComposing || document.querySelector('dialog[open]')) return;
+  if (event.isComposing || document.querySelector('dialog[open]') || event.target.closest?.('#assistant')) return;
   if (event.key === 'Escape') {
     expandResult(false);
     if (narrow.matches) setSidebar(false);
@@ -871,7 +868,7 @@ document.onkeydown = event => {
   }
 };
 window.onbeforeunload = event => {
-  if (tabs.some(tab => tab.dirty || tab.busy || tab.saving) || $('run-batch').classList.contains('busy')) {
+  if (tabs.some(tab => tab.dirty || tab.busy || tab.saving || tab.uploading) || $('run-batch').classList.contains('busy')) {
     event.preventDefault();
     event.returnValue = true;
   }
@@ -886,6 +883,8 @@ $('open-mcp').onclick = () => perform(async () => {
 $('copy-cli').onclick = () => perform(() => copy($('cli-command').textContent));
 $('copy-mcp').onclick = () => perform(() => copy($('config').textContent));
 
-openTab();
-perform(refresh);
-perform(async () => { $('version').textContent = `Apitty v${(await call('info')).version}`; });
+document.addEventListener('DOMContentLoaded', () => {
+  openTab();
+  perform(refresh);
+  perform(async () => { $('version').textContent = `Apitty v${(await call('info')).version}`; });
+}, {once: true});

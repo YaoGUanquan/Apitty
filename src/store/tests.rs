@@ -172,7 +172,57 @@ fn initialization_rejects_other_databases_and_newer_schemas() -> Result<()> {
 
     let path = dir.path().join("future.db");
     let store = Store::open(&path)?;
-    store.db()?.pragma_update(None, "user_version", 2)?;
+    store.db()?.pragma_update(None, "user_version", 3)?;
     assert!(Store::open(&path).is_err());
+    Ok(())
+}
+
+#[test]
+fn upgrade_preserves_existing_templates_and_is_not_repeated() -> Result<()> {
+    let dir = tempdir()?;
+    let path = dir.path().join("v1.db");
+    let old = Connection::open(&path)?;
+    old.execute_batch(sql::INITIALIZE)?;
+    old.execute(
+        sql::INSERT_REQUEST,
+        [
+            "legacy",
+            "v1",
+            "GET",
+            "https://example.test",
+            r#"{"name":"legacy"}"#,
+        ],
+    )?;
+    drop(old);
+    Store::open(&path)?;
+    let store = Store::open(&path)?;
+    assert_eq!(
+        store
+            .db()?
+            .query_row(sql::VERSION, [], |row| row.get::<_, i32>(0))?,
+        2
+    );
+    assert_eq!(store.get_request(1)?.request.name, "legacy");
+    Ok(())
+}
+
+#[test]
+fn failed_import_never_leaves_a_partial_collection() -> Result<()> {
+    let dir = tempdir()?;
+    let store = Store::open(&dir.path().join("workspace.db"))?;
+    store.db()?.execute_batch(
+        "CREATE TRIGGER fail_second BEFORE INSERT ON requests WHEN new.name='second'
+         BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;",
+    )?;
+    let second = Request {
+        name: "second".into(),
+        ..Default::default()
+    };
+    assert!(
+        store
+            .import_requests(&[Request::default(), second])
+            .is_err()
+    );
+    assert!(store.list_requests_page(2, None)?.is_empty());
     Ok(())
 }

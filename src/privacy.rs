@@ -6,7 +6,7 @@ use url::form_urlencoded;
 const MASK: &str = "[redacted]";
 const LIMIT: usize = 256 * 1024;
 
-fn sensitive(name: &str) -> bool {
+pub(crate) fn sensitive(name: &str) -> bool {
     let name = name.to_ascii_lowercase().replace(['-', '_', '.', ' '], "");
     name == "key"
         || [
@@ -120,6 +120,84 @@ fn is_json(request: &Request) -> bool {
     request.body_type == "json" || mime == "application/json" || mime.ends_with("+json")
 }
 
+pub(crate) fn is_xml(request: &Request) -> bool {
+    let mime = mime_type(request);
+    request.body_type == "xml"
+        || matches!(mime.as_str(), "application/xml" | "text/xml")
+        || mime.ends_with("+xml")
+}
+
+/// Validate structure without loading external documents or expanding a DTD.
+/// The template may contain secret placeholders; only the rendered request has values.
+pub(crate) fn check_xml(body: &str, template: bool) -> Result<()> {
+    use quick_xml::{Reader, events::Event};
+    let mut reader = Reader::from_str(body);
+    reader.config_mut().expand_empty_elements = true;
+    reader.config_mut().check_comments = true;
+    let mut depth = 0usize;
+    let mut root = false;
+    let mut secret = false;
+    loop {
+        let event = reader
+            .read_event()
+            .map_err(|_| anyhow!("XML 请求体格式无效"))?;
+        match event {
+            Event::Start(tag) => {
+                ensure!(!secret, "XML 敏感字段必须使用临时变量");
+                ensure!(!root || depth > 0, "XML 只能有一个根节点");
+                root = true;
+                depth += 1;
+                ensure!(depth <= 128, "XML 嵌套不得超过 128 层");
+                for attr in tag.attributes() {
+                    let attr = attr.map_err(|_| anyhow!("XML 属性格式无效"))?;
+                    let value = attr
+                        .unescape_value()
+                        .map_err(|_| anyhow!("XML 属性值无效"))?;
+                    if template {
+                        check_field(
+                            &String::from_utf8_lossy(attr.key.local_name().as_ref()),
+                            &value,
+                        )?;
+                    }
+                }
+                secret = template && sensitive(&String::from_utf8_lossy(tag.local_name().as_ref()));
+            }
+            Event::End(_) => {
+                depth = depth
+                    .checked_sub(1)
+                    .ok_or_else(|| anyhow!("XML 结束标签无效"))?;
+                secret = false;
+            }
+            Event::Text(text) => {
+                let value = text.decode().map_err(|_| anyhow!("XML 文本无效"))?;
+                ensure!(depth > 0 || value.trim().is_empty(), "XML 存在根节点外文本");
+                if secret {
+                    check_field("secret", &value)?;
+                }
+            }
+            Event::DocType(_) => anyhow::bail!("XML 请求体不支持 DTD"),
+            Event::GeneralRef(reference) => {
+                ensure!(depth > 0 && !secret, "XML 字段内容无效");
+                ensure!(
+                    reference.resolve_char_ref().is_ok_and(|c| c.is_some())
+                        || quick_xml::escape::resolve_xml_entity(
+                            &reference.decode().map_err(|_| anyhow!("XML 实体无效"))?
+                        )
+                        .is_some(),
+                    "XML 实体无效"
+                );
+            }
+            Event::CData(_) => {
+                ensure!(depth > 0 && !secret, "XML 字段内容无效");
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    ensure!(root && depth == 0, "XML 请求体为空或未闭合");
+    Ok(())
+}
+
 /// Check the template before storing or replaying it.
 pub fn normalize(request: &mut Request) -> Result<()> {
     request.url = request.url.trim().to_owned();
@@ -145,15 +223,51 @@ pub fn normalize(request: &mut Request) -> Result<()> {
         "JSON 断言最多 100 项"
     );
     ensure!(
+        request.description.len() <= 16 * 1024,
+        "接口说明最多 16 KiB"
+    );
+    ensure!(
+        request.parameter_docs.len() <= 256
+            && request
+                .parameter_docs
+                .iter()
+                .all(|(key, value)| !key.trim().is_empty()
+                    && key.len() <= 256
+                    && value.len() <= 4096),
+        "参数说明最多 256 项，名称限 1–256 字节，说明限 4 KiB"
+    );
+    ensure!(
+        request.response_example.len() <= 64 * 1024,
+        "响应示例最多 64 KiB"
+    );
+    if let Ok(json) = serde_json::from_str::<Value>(&request.response_example) {
+        check_json(&json)?;
+    } else if request
+        .response_example
+        .trim_start_matches('\u{feff}')
+        .trim_start()
+        .starts_with('<')
+        && request.response_example.contains('>')
+    {
+        check_xml(&request.response_example, true)
+            .map_err(|_| anyhow!("XML 响应示例格式无效或含敏感字段"))?;
+    }
+    ensure!(
         serde_json::to_vec(request)?.len() <= LIMIT,
         "单个请求不得超过 256 KiB"
     );
-    for (k, v) in request.headers.iter().chain(&request.query) {
+    for (k, v) in request
+        .headers
+        .iter()
+        .chain(&request.query)
+        .chain(&request.fields)
+    {
         check_field(k, v)?;
     }
     for value in std::iter::once(&request.url)
         .chain(request.query.values())
         .chain(request.headers.values())
+        .chain(request.fields.values())
         .chain(request.body.iter())
     {
         let mut rest = value.as_str();
@@ -166,6 +280,9 @@ pub fn normalize(request: &mut Request) -> Result<()> {
         check_json(expected)?;
     }
     if let Some(body) = &request.body {
+        if is_xml(request) {
+            check_xml(body, true)?;
+        }
         if request.body_type == "form" || mime_type(request) == "application/x-www-form-urlencoded"
         {
             check_query(body)?;
@@ -182,7 +299,9 @@ pub fn normalize(request: &mut Request) -> Result<()> {
 /// Single pass: an inserted value cannot expand another variable. Bound cumulative expansion.
 pub fn render(template: &Request, vars: &Variables) -> Result<Request> {
     let mut budget = LIMIT;
-    let mut expand = |text: &mut String, json: bool| -> Result<()> {
+    let json = is_json(template);
+    let xml = is_xml(template);
+    let mut expand = |text: &mut String, body: bool| -> Result<()> {
         let mut rest = text.as_str();
         let mut result = String::new();
         while let Some((before, after)) = rest.split_once("{{") {
@@ -192,7 +311,9 @@ pub fn render(template: &Request, vars: &Variables) -> Result<Request> {
             budget = budget
                 .checked_sub(value.len())
                 .ok_or_else(|| anyhow!("变量展开过大"))?;
-            if json {
+            if body && xml {
+                result.push_str(&quick_xml::escape::escape(value.as_str()));
+            } else if body && json {
                 let quoted = serde_json::to_string(value)?;
                 result.push_str(&quoted[1..quoted.len() - 1]);
             } else {
@@ -210,11 +331,12 @@ pub fn render(template: &Request, vars: &Variables) -> Result<Request> {
         .query
         .values_mut()
         .chain(request.headers.values_mut())
+        .chain(request.fields.values_mut())
     {
         expand(value, false)?;
     }
     if let Some(body) = &mut request.body {
-        expand(body, is_json(template))?;
+        expand(body, true)?;
     }
     ensure!(
         serde_json::to_vec(&request)?.len() <= LIMIT,
@@ -277,11 +399,19 @@ fn scrub_json(value: &mut Value, secrets: &[&str]) -> bool {
 }
 
 pub fn scrub(outcome: &mut Outcome, vars: &Variables) {
-    let secrets: Vec<_> = vars
+    let mut secrets: Vec<_> = vars
         .iter()
         .filter(|(key, value)| sensitive(key) && !value.is_empty())
         .map(|(_, value)| value.as_str())
         .collect();
+    let escaped: Vec<_> = secrets
+        .iter()
+        .filter_map(|&s| match quick_xml::escape::escape(s) {
+            std::borrow::Cow::Owned(value) => Some(value),
+            _ => None,
+        })
+        .collect();
+    secrets.extend(escaped.iter().map(String::as_str));
     let json_type = outcome
         .headers
         .get("content-type")
@@ -294,6 +424,15 @@ pub fn scrub(outcome: &mut Outcome, vars: &Variables) {
         }
     }
     if outcome.body.is_empty() {
+        return;
+    }
+    if outcome
+        .headers
+        .get("content-type")
+        .is_some_and(|value| value.to_ascii_lowercase().contains("xml"))
+        && check_xml(&outcome.body, true).is_err()
+    {
+        outcome.body = MASK.into();
         return;
     }
     if json_type || outcome.body.trim_start().starts_with(['{', '[']) {
@@ -314,6 +453,92 @@ pub fn scrub(outcome: &mut Outcome, vars: &Variables) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multipart_uses_temporary_values_but_docs_and_filenames_are_not_templates() {
+        let mut template: Request = serde_json::from_value(serde_json::json!({
+            "url":"http://localhost", "body_type":"multipart",
+            "fields":{"token":"{{token}}","title":"{{name}}"},
+            "files":[{"id":"b".repeat(32),"filename":"{{name}}.zip"}],
+            "description":"{{unused}}", "parameter_docs":{"a":"{{unused}}"},
+            "response_example":"{{unused}}"
+        }))
+        .unwrap();
+        normalize(&mut template).unwrap();
+        let vars = Variables::from([
+            ("name".into(), "中文".into()),
+            ("token".into(), "example".into()),
+        ]);
+        let rendered = render(&template, &vars).unwrap();
+        assert_eq!(rendered.fields["title"], "中文");
+        assert_eq!(rendered.files[0].filename, "{{name}}.zip");
+        assert_eq!(rendered.response_example, "{{unused}}");
+        assert_eq!(snapshot(&template, &vars).fields["token"], MASK);
+        template.fields.insert("token".into(), "example".into());
+        assert!(normalize(&mut template).is_err());
+        template.fields.clear();
+        template.response_example = "a".repeat(64 * 1024 + 1);
+        assert!(normalize(&mut template).is_err());
+    }
+
+    #[test]
+    fn xml_escapes_variables_and_blocks_literal_secrets_and_malformed_documents() {
+        let mut request = Request {
+            url: "http://localhost".into(),
+            body_type: "xml".into(),
+            body: Some("<item name=\"{{name}}\"><token>{{token}}</token></item>".into()),
+            ..Default::default()
+        };
+        normalize(&mut request).unwrap();
+        let vars = Variables::from([
+            ("name".into(), "<\"".into()),
+            ("token".into(), "a&b".into()),
+        ]);
+        let body = render(&request, &vars).unwrap().body.unwrap();
+        assert_eq!(
+            body,
+            "<item name=\"&lt;&quot;\"><token>a&amp;b</token></item>"
+        );
+        let mut response = Outcome {
+            body,
+            ..Default::default()
+        };
+        scrub(&mut response, &vars);
+        assert_eq!(response.body, MASK);
+        for xml in [
+            "<a>",
+            "<a/><b/>",
+            "<a>&unknown;</a>",
+            "<a>&#x110000;</a>",
+            "<a password='literal'/>",
+            "<token>literal</token>",
+            "<!DOCTYPE item><item/>",
+        ] {
+            request.body = Some(xml.into());
+            assert!(normalize(&mut request).is_err());
+        }
+    }
+
+    #[test]
+    fn explicit_xml_header_protects_text_templates_and_escapes_variables() {
+        let mut request = Request {
+            url: "http://localhost".into(),
+            headers: Variables::from([(
+                "Content-Type".into(),
+                "Application/SOAP+XML; charset=utf-8".into(),
+            )]),
+            body: Some("<token>literal</token>".into()),
+            ..Default::default()
+        };
+        assert!(normalize(&mut request).is_err());
+        request.body = Some("<token>{{token}}</token>".into());
+        normalize(&mut request).unwrap();
+        let vars = Variables::from([("token".into(), "<&".into())]);
+        assert_eq!(
+            render(&request, &vars).unwrap().body.as_deref(),
+            Some("<token>&lt;&amp;</token>")
+        );
+    }
 
     #[test]
     fn explicit_form_and_assertion_cannot_store_literal_secrets() {

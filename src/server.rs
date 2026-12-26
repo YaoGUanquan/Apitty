@@ -121,11 +121,43 @@ fn router(state: Arc<Server>) -> Router {
         .route("/", get(index))
         .route(
             "/style.css",
-            get(|| async { asset("text/css", include_str!("../ui/style.css")) }),
+            get(|| async {
+                asset(
+                    "text/css",
+                    concat!(
+                        include_str!("../ui/style.css"),
+                        "\n",
+                        include_str!("../ui/payload.css"),
+                        "\n",
+                        include_str!("../ui/imports.css"),
+                        "\n",
+                        include_str!("../ui/traffic.css"),
+                        "\n",
+                        include_str!("../ui/studio.css")
+                    ),
+                )
+            }),
         )
         .route(
             "/app.js",
-            get(|| async { asset("text/javascript", include_str!("../ui/app.js")) }),
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    concat!(
+                        include_str!("../ui/app.js"),
+                        "\n;",
+                        include_str!("../ui/payload.js"),
+                        "\n;",
+                        include_str!("../ui/imports.js"),
+                        "\n;",
+                        include_str!("../ui/traffic.js"),
+                        "\n;",
+                        include_str!("../ui/testing.js"),
+                        "\n;",
+                        include_str!("../ui/assistant.js")
+                    ),
+                )
+            }),
         )
         .route(
             "/logo.svg",
@@ -133,7 +165,7 @@ fn router(state: Arc<Server>) -> Router {
         )
         .route("/echo", get(echo).post(echo))
         .route("/api/{name}", post(api))
-        .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
+        .layer(DefaultBodyLimit::max(12 * 1024 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), protect))
         .with_state(state)
 }
@@ -210,7 +242,7 @@ async fn api(
                 json!({"command":std::env::current_exe()?,"args":["mcp"],"version":env!("CARGO_PKG_VERSION")}),
             );
         }
-        server.app.call(&name, args)
+        server.app.workbench(&name, args)
     });
     match task.await {
         Ok(Ok(data)) => Json(data).into_response(),

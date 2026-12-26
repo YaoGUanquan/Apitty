@@ -16,7 +16,10 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: cargo +stable fmt --all --check
-      - run: node --check ui/app.js
+      - name: Check all workbench scripts
+        shell: bash
+        run: |
+          for script in ui/*.js; do node --check "$script"; done
       - run: cargo +stable clippy --locked --release --all-targets -- -D warnings
       - run: cargo +stable test --locked --release
       - run: cargo +stable build --locked --release

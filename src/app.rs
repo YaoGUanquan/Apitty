@@ -4,13 +4,14 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json, to_value};
 use std::{env, path::PathBuf, sync::OnceLock, time::SystemTime};
 use url::Url;
+mod testing;
 
 const HELP: &str = "Apitty — 本地 API 工作台
   apitty               启动桌面窗口（非 Windows 使用浏览器模式）
   apitty serve [PORT]  仅在 127.0.0.1 提供工作台，默认随机端口
   apitty mcp           通过标准输入输出提供 MCP 工具
   apitty --version     输出版本
-环境变量：APITTY_DATA_DIR、APITTY_ALLOWED_ORIGINS";
+环境变量：APITTY_DATA_DIR、APITTY_ALLOWED_ORIGINS、APITTY_TEST_PROFILES";
 
 pub fn start() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
@@ -28,12 +29,7 @@ pub fn start() -> Result<()> {
         "serve" if args.len() <= 2 => {}
         _ => bail!("{HELP}"),
     }
-    let data = match env::var_os("APITTY_DATA_DIR") {
-        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-        _ => dirs::data_local_dir()
-            .context("找不到本地数据目录")?
-            .join("Apitty"),
-    };
+    let data = workspace()?;
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -41,8 +37,12 @@ pub fn start() -> Result<()> {
         builder.mode(0o700);
     }
     builder.recursive(true).create(&data)?;
+    testing::init_profiles();
     let app = App {
         store: Store::open(&data.join("apitty.sqlite3"))?,
+        data: data.clone(),
+        load: Default::default(),
+        assistant: Default::default(),
         allowed: origins(
             env::var_os("APITTY_ALLOWED_ORIGINS")
                 .map(|v| {
@@ -63,6 +63,22 @@ pub fn start() -> Result<()> {
         .context("端口无效")?
         .unwrap_or(0);
     server::launch(app, port, cmd == "desktop", data)
+}
+
+fn workspace() -> Result<PathBuf> {
+    if let Some(dir) = env::var_os("APITTY_DATA_DIR").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    // Resolve relative to the executable, never the MCP client's working
+    // directory. Do not fall back to a shared database on marker I/O errors.
+    let exe = env::current_exe()?;
+    let folder = exe.parent().context("找不到程序所在目录")?;
+    if folder.join("apitty.portable").try_exists()? {
+        return Ok(folder.join("data"));
+    }
+    Ok(dirs::data_local_dir()
+        .context("找不到本地数据目录")?
+        .join("Apitty"))
 }
 
 fn origins(setting: Option<String>) -> Result<Vec<String>> {
@@ -90,6 +106,9 @@ fn origins(setting: Option<String>) -> Result<Vec<String>> {
 
 pub struct App {
     store: Store,
+    data: PathBuf,
+    load: testing::Load,
+    assistant: crate::assistant::Assistant,
     allowed: Vec<String>,
     client: OnceLock<reqwest::blocking::Client>,
 }
@@ -113,7 +132,7 @@ struct EnvName {
     name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct Send {
     id: Option<i64>,
@@ -168,12 +187,32 @@ fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
 }
 
 impl App {
+    pub fn workbench(&self, name: &str, args: Value) -> Result<Value> {
+        if name.starts_with("assistant_") {
+            if name == "assistant_execute" {
+                return crate::assistant::execute(self, args);
+            }
+            return self.assistant.call(&self.store, name, args);
+        }
+        self.call(name, args)
+    }
+
     pub fn call(&self, name: &str, args: Value) -> Result<Value> {
         ensure!(args.is_object(), "参数必须为 JSON 对象");
         match name {
+            "upload_attachment" => http::upload_attachment(&self.data, args),
+            "delete_attachment" => http::delete_attachment(&self.data, args),
+            "preview_import" | "import_collection" | "export_markdown" => {
+                crate::imports::call(&self.store, name, args)
+            }
+            n if n.starts_with("traffic_") => crate::traffic::call(name, args, &self.allowed),
+            "get_test_settings" | "save_test_settings" | "start_load_test" | "get_load_test"
+            | "stop_load_test" | "run_cases" | "check_coverage" | "list_reports" | "get_report"
+            | "list_test_profiles" | "run_whitebox" => self.testing(name, args),
             "save_request" => {
                 let Save { id, mut request } = parse(args)?;
                 privacy::normalize(&mut request)?;
+                http::resolve_files(&self.data, &mut request)?;
                 http::validate_template(&request)?;
                 Ok(to_value(self.store.save_request(id, &request)?)?)
             }
@@ -214,11 +253,7 @@ impl App {
             }
             "send_request" => {
                 let input: Send = parse(args)?;
-                let request = match (input.id, input.request) {
-                    (Some(id), None) => self.store.get_request(id)?.request,
-                    (None, Some(request)) => request,
-                    _ => bail!("请选择 id 或 request 其中之一"),
-                };
+                let request = self.resolve(input.id, input.request)?;
                 let vars = self.variables(&input.environment, input.variables)?;
                 let job = self.prepare(input.id, request, &vars)?;
                 Ok(to_value(self.execute(job, &input.environment, &vars)?)?)
@@ -235,6 +270,14 @@ impl App {
                 Ok(json!({"deleted":self.store.clear_history()?}))
             }
             _ => bail!("未知工具"),
+        }
+    }
+
+    fn resolve(&self, id: Option<i64>, request: Option<Request>) -> Result<Request> {
+        match (id, request) {
+            (Some(id), None) => Ok(self.store.get_request(id)?.request),
+            (None, Some(request)) => Ok(request),
+            _ => bail!("请选择 id 或 request 其中之一"),
         }
     }
 
@@ -255,6 +298,7 @@ impl App {
         vars: &Variables,
     ) -> Result<Prepared> {
         privacy::normalize(&mut template)?;
+        http::resolve_files(&self.data, &mut template)?;
         let rendered = privacy::render(&template, vars)?;
         http::validate(&rendered)?;
         if !self.allowed.is_empty() {
@@ -271,15 +315,18 @@ impl App {
         })
     }
 
-    fn execute(&self, job: Prepared, env: &Option<String>, vars: &Variables) -> Result<Run> {
+    fn client(&self) -> Result<&reqwest::blocking::Client> {
         if self.client.get().is_none() {
             let _ = self.client.set(http::client()?);
         }
+        self.client.get().context("客户端未初始化")
+    }
+
+    fn execute(&self, job: Prepared, env: &Option<String>, vars: &Variables) -> Result<Run> {
         let timestamp = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)?
             .as_millis() as i64;
-        let mut response =
-            http::execute(self.client.get().context("客户端未初始化")?, &job.rendered);
+        let mut response = http::execute(self.client()?, &job.rendered, &self.data);
         privacy::scrub(&mut response, vars);
         let mut run = Run {
             id: 0,

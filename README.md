@@ -1,11 +1,22 @@
 # Apitty
 
-用一个 Rust 可执行文件测试 HTTP 接口。可以打开工作台手动调试，也可以让 Codex 等 MCP 客户端直接运行请求。两个入口共用本地 SQLite 数据，关闭窗口后模型仍能独立工作。
+用一个 Rust 可执行文件调试 HTTP 接口、批量回归、压测和分析流量。可以用桌面工作台、内置 AI 助手，也可以让 Codex 等 MCP 客户端直接运行测试。三个入口共用本地 SQLite 工作区；独立的 MCP 进程无需打开桌面窗口。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
   <img src="docs/workbench.png" alt="Apitty 工作台：向本地示例发送 JSON 请求，检查参数、响应与断言">
 </picture>
+
+## 按任务查找
+
+| 任务 | 工作台入口 | MCP 工具 |
+| --- | --- | --- |
+| [发送 JSON、XML、ZIP 或 multipart](docs/attachments.md) | 请求体 → 选择类型、文件和 MIME | `upload_attachment`、`delete_attachment`、`send_request` |
+| [导入 Apifox、Postman、OpenAPI，整理说明](docs/imports.md) | 导入接口 → 预览；编辑器 → 文档 | `preview_import`、`import_collection`、`export_markdown` |
+| [压测、黑盒用例、行覆盖率和报告](docs/testing.md) | 测试中心 | `start_load_test`、`get_load_test`、`stop_load_test`、`run_cases`、`check_coverage`、`list_reports`、`get_report` |
+| [运行本机项目测试](docs/runner.md) | 测试中心 → 白盒测试 | `list_test_profiles`、`run_whitebox` |
+| [代理、HAR、PCAP/PCAPNG 和 Wirefin](docs/traffic.md) | 流量 → 选择来源 → 筛选 → 转为请求 | `traffic_list`、`traffic_get`、`traffic_to_request` 等 10 个工具 |
+| [配置模型和调整测试默认值](docs/assistant.md) | AI 助手 → 模型设置；测试中心 → 存为默认值 | `get_test_settings`、`save_test_settings`；模型密钥仅在工作台设置 |
 
 ## 开始使用
 
@@ -26,6 +37,10 @@ cargo build --release --locked
 
 工作台仅监听 `127.0.0.1`，省略端口时随机分配。要重复运行保存的 `/echo` 请求，建议使用固定端口。不同进程共享工作区时，点击侧栏刷新按钮查看其他进程保存的数据。
 
+**并行试用**：将程序放在可写的独立文件夹，在程序旁创建空文件 `apitty.portable`。该程序启动的桌面、浏览器服务和 MCP 会共用旁边的 `data` 文件夹，与旧版数据隔离。显式指定的 `APITTY_DATA_DIR` 优先于便携模式。
+
+**从 0.1 升级**：先退出使用同一工作区的旧工作台和 MCP，备份工作区目录。0.2 首次打开时会在事务内升级数据库，保留原有请求、环境和历史，增加设置与报告表。旧程序无法重新打开升级后的库。需要回退时先退出 0.2，保留新工作区副本，再用旧版打开升级前的备份。
+
 ## 接入 Codex
 
 将程序放在固定位置。打开 **MCP** 面板，复制当前路径对应的注册命令到 PowerShell 执行一次。也可以在项目根目录运行：
@@ -41,6 +56,12 @@ codex mcp get apitty
 
 上面的例子需要先启动 `apitty serve 8090`。测试自己的接口时换成目标地址即可。其他支持 stdio 的客户端可以复制工作台中的 JSON 配置。删除 Codex 注册使用 `codex mcp remove apitty`。
 
+0.2 提供 38 个 MCP 工具。也可以直接说：
+
+> 用 Apitty 预览这份 Postman 集合，列出无法转换的项目和需要补的变量。确认后导入“订单回归”，为每个接口写说明，导出 Markdown。
+
+> 对已保存的本地回显接口做 20 次压测，并发 2，每秒最多启动 5 次。用同一进程轮询到结束，给出通过数、失败数、P95、状态码分布和报告编号。
+
 ## 请求与测试
 
 下面是 `save_request` 的参数，也是 `send_request` 可直接使用的模板结构。先用 `save_environment` 保存 `{"name":"本地","variables":{"base_url":"http://127.0.0.1:8090"}}`，然后在执行时指定 `"environment":"本地"`。
@@ -50,6 +71,9 @@ codex mcp get apitty
   "request": {
     "collection": "本地回归",
     "name": "创建用例",
+    "description": "验证本地服务收到的项目名和语言参数。",
+    "parameter_docs": {"query.lang": "语言代码", "body.project": "项目名"},
+    "response_example": "{\"body\":{\"project\":\"Apitty\"}}",
     "method": "POST",
     "url": "{{base_url}}/echo",
     "query": {"lang": "zh"},
@@ -77,23 +101,24 @@ codex mcp get apitty
 | `list_environments` | 下一页使用 `after: next_after` |
 | `list_history`、`get_run`、`clear_history` | 历史按新到旧排列，下一页用最后一个 `id` 作为 `before`。按运行 `id` 查看模板 `request`、脱敏后的参数 `sent` 和响应 `response`。清空操作删除全部历史 |
 
-支持 GET、POST、PUT、PATCH、DELETE、HEAD、OPTIONS；请求体可选 `json`、`text` 或已编码的 `form` 字符串。参数和请求头是字符串映射。`{{变量名}}` 可用于地址、参数值、请求头值及正文；JSON 变量放在双引号内。断言采用 JSON Pointer 路径，例如 `/items/0/id`。未指定状态码时要求 2xx，所有断言都满足才通过。工具调用成功并不等于测试通过。
+支持 GET、POST、PUT、PATCH、DELETE、HEAD、OPTIONS；请求体可选 `none`、`json`、`text`、`form`、`xml`、`binary` 或 `multipart`。参数和请求头是字符串映射。`{{变量名}}` 可用于地址、参数值、请求头值、文本正文及 multipart 普通字段；JSON 变量放在双引号内。断言采用 JSON Pointer 路径，例如 `/items/0/id`。未指定状态码时要求 2xx，所有断言都满足才通过。工具调用成功并不等于测试通过。
 
 ## 数据边界
 
-- `APITTY_DATA_DIR` 可指定工作区。默认数据库在系统本地应用数据目录的 `Apitty/apitty.sqlite3`，Windows 为 `%LOCALAPPDATA%\Apitty\apitty.sqlite3`。模板、环境、历史为本地明文数据。历史保留最近 500 次。
+- `APITTY_DATA_DIR` 可指定工作区。默认数据库在系统本地应用数据目录的 `Apitty/apitty.sqlite3`，Windows 为 `%LOCALAPPDATA%\Apitty\apitty.sqlite3`。模板、环境、历史和报告为本地明文数据。历史保留最近 500 次，测试报告保留最近 100 份。附件在工作区 `attachments` 子目录，清空历史不会删除文件。
+- 实时压测进度、流量会话和代理只属于启动它们的进程。压测只存汇总，停止时等待在途请求结束。流量保存在内存中，可转为请求保存或导出 HAR。HTTPS 隧道只记录连接元数据。
 - 认证头写作 `Bearer {{token}}`，在临时变量或调用的 `variables` 中提供值。临时值覆盖环境同名变量。`token`、`api_key`、`password` 等常见敏感名称会触发脱敏；普通变量展开后会进入历史。任意文本、非标准字段和重新编码的秘密不能保证识别，避免提交含密钥的请求名、正文、断言和日志。
 - 只接入受信任的 MCP 客户端。默认可访问本机网络能到达的 HTTP(S) 地址。要限制目标，在对应进程设置 `APITTY_ALLOWED_ORIGINS`，如 `https://api.example.org,http://127.0.0.1:8090`。按协议、主机、端口匹配，不跟随重定向，不使用系统代理，不关闭证书验证。
-- 每批 1–50 条，整批预检后串行执行，逐条写入历史。单条模板及展开结果各限 256 KiB，整批展开后限 4 MiB，MCP 单行及工作台请求各限 2 MiB。单次超时 1–120000 毫秒。中途失败不会回滚已经发出的请求。
+- 每批 1–50 条，整批预检后串行执行，逐条写入历史。单条模板及展开结果各限 256 KiB，整批展开后限 4 MiB，MCP 单行及工作台 API 请求各限 12 MiB（含 JSON 封装和转义）。附件分片上传，每次请求的附件合计最多 64 MiB。单次超时 1–120000 毫秒。中途失败不会回滚已经发出的请求。
 - 每次最多保留 1 MiB 解压后的响应预览，文本按 UTF-8 显示，截断见 `truncated`。无法解析的疑似 JSON 会被遮盖。MCP 默认返回正文前 16384 字符，可用 `get_run` 携带 `offset: response.next_offset` 继续读取，`body_limit` 最大 65536。批量结果只返回摘要。
 
 ## 开发
 
 ```sh
 cargo fmt --all --check
-node --check ui/app.js
+for script in ui/*.js; do node --check "$script" || exit 1; done
 cargo clippy --locked --release --all-targets -- -D warnings
 cargo test --locked --release
 ```
 
-测试使用临时数据库与本机回环服务。初始化结构见 [001_initial.sql](src/store/001_initial.sql)，查询与参数占位符见 [sql.rs](src/store/sql.rs)。Windows 桌面使用 Wry 和系统 WebView2，界面采用原生 HTML、CSS、JavaScript；MCP 和界面都调用 `src/app.rs`。工作台布局和独立 MCP 入口参考了 [DBX](https://github.com/t8y2/dbx) 和 [Motty](https://github.com/t8y2/motty)。
+测试使用临时数据库与本机回环服务。数据库结构见 [001_initial.sql](src/store/001_initial.sql) 和 [002_testing.sql](src/store/002_testing.sql)，查询与参数占位符见 [sql.rs](src/store/sql.rs) 和 [reports.rs](src/store/reports.rs)。Windows 桌面使用 Wry 和系统 WebView2，界面采用原生 HTML、CSS、JavaScript；MCP 和界面都调用 `src/app.rs`。工作台布局和独立 MCP 入口参考了 [DBX](https://github.com/t8y2/dbx) 和 [Motty](https://github.com/t8y2/motty)。

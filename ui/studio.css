@@ -1,0 +1,67 @@
+/* Extended workspace */
+#open-ai { color: var(--accent); background: var(--active); border: 1px solid transparent }
+#open-ai[aria-pressed=true] { border-color: var(--accent) }
+#open-import { color: var(--muted); background: transparent; border-style: dashed }
+#open-import:hover { color: var(--accent); border-color: var(--accent) }
+#open-import + #new-side { margin-top: -5px }
+#test-dialog { width: min(750px, 96vw) }
+#test-profile { margin: 8px 0; display: block; width: 100% }
+#test-nav { flex: none; padding: 0 20px }
+#test-target { padding-bottom: 14px; font: 12px var(--mono); color: var(--muted) }
+#test-target small { margin-left: auto; white-space: nowrap }
+.test-fields { display: grid; gap: 14px; grid-template-columns: repeat(3,minmax(0,1fr)) }
+.test-fields input, #ai-dialog input:not([type=checkbox]) { margin-top: 5px }
+#case-input, #cov-data { min-height: 135px; height: 20vh; margin: 10px 0; resize: vertical }
+#cov-file { border: 0; padding: 0 }
+#test-results progress { width: 100%; height: 7px; accent-color: var(--primary) }
+.report-title { padding: 12px 0 6px; border-top: 1px solid var(--line); margin-top: 14px; overflow-wrap: anywhere }
+.test-stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; margin: 9px 0 }
+.test-stats div { padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px }
+.test-stats strong { display: block; font: 600 16px/1.6 var(--mono) }
+.test-stats small, .test-row small { color: var(--muted) }
+.test-row { display: flex; gap: 14px; align-items: center; width: 100%; border-top: 1px solid var(--line); padding: 6px 4px; min-height: 36px; height: auto; text-align: left; overflow-wrap: anywhere }
+.test-row strong { flex: 1 }
+#test-reports { max-height: 24vh; overflow: auto }
+#assistant { display: flex; flex-direction: column; background: var(--surface); width: clamp(330px, 29vw, 510px); border-left: 1px solid var(--line); flex: none }
+.ai-title { height: 39px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); flex: none; gap: 4px }
+.ai-title > svg { color: var(--accent); margin-right: 4px }
+#ai-feed { flex: 1; padding: 16px 13px; overflow: auto; overflow-wrap: anywhere }
+.ai-welcome { text-align: center; margin: 7vh auto 0; max-width: 310px }
+.ai-welcome > svg { display: block; color: var(--accent); width: 32px; height: 32px; margin: 0 auto 12px }
+.ai-welcome strong { font-size: 16px }
+.ai-welcome button { width: 100%; margin: 8px 0; height: 36px; font-weight: 400 }
+.ai-message, .ai-card { padding: 10px 12px; margin-bottom: 13px; border-radius: 9px; line-height: 1.7; white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line) }
+.ai-message.user { margin-left: 10%; background: var(--active); border-color: transparent }
+.ai-card code { display: block; color: var(--accent); margin: 4px 0 }
+.ai-card pre { max-height: 220px; overflow: auto; font-size: 12px; background: var(--surface); padding: 8px; margin: 6px 0 }
+.ai-card .row { justify-content: flex-end }
+#ai-composer { padding: 10px; border: 1px solid var(--edge); border-radius: 10px; margin: 0 12px 12px; background: var(--bg) }
+#ai-composer .row { justify-content: space-between }
+#ai-composer :is(select,button) { font-size: 12px; height: 28px }
+#ai-composer select { background: var(--surface); border: 0; padding: 0 3px }
+#ai-input { height: 100px; padding: 8px 2px; border: 0; resize: vertical; max-height: 30vh; font: inherit; box-shadow: none }
+#ai-composer:focus-within { border-color: var(--accent) }
+#ai-model { max-width: 65%; display: block }
+#ai-dialog input[type=checkbox] { vertical-align: middle }
+@media (max-width: 1060px) {
+  .workspace-label { display: none }
+  header { gap: 4px; padding: 0 9px }
+  header button:not(.icon) { padding: 0 7px }
+  #assistant { position: absolute; inset: 0 0 0 auto; z-index: 3; width: min(94vw,400px); box-shadow: -6px 0 18px #10182020 }
+}
+@media (max-width: 880px) {
+  header button:is(#open-batch,#open-tests,#open-traffic,#open-ai) { width: 30px; padding: 0 }
+  header button span { display: none }
+  .env-select select { max-width: 110px }
+}
+@media (max-width: 550px) {
+  header { overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 0 5px }
+  header > * { flex-shrink: 0 }
+  header > img { width: 23px; height: 23px }
+  .env-select select { max-width: 70px }
+  .test-stats { grid-template-columns: 1fr 1fr }
+  .test-fields { gap: 6px; font-size: 12px }
+  #test-nav { padding: 0 12px }
+  .test-row { gap: 6px; font-size: 11px }
+  #test-dialog .actions { flex-wrap: wrap }
+}

@@ -4,17 +4,52 @@ use std::collections::BTreeMap;
 
 pub type Variables = BTreeMap<String, String>;
 
+/// A workspace attachment reference. Never serialize or accept a filesystem path.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadFile {
+    pub id: String,
+    pub filename: String,
+    #[serde(default = "default_mime")]
+    pub mime: String,
+    #[serde(default = "default_field")]
+    pub field: String,
+    #[serde(default)]
+    pub size: u64,
+}
+
+fn default_mime() -> String {
+    "application/octet-stream".into()
+}
+
+fn default_field() -> String {
+    "file".into()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Request {
     pub name: String,
     pub collection: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(skip_serializing_if = "Variables::is_empty")]
+    pub parameter_docs: Variables,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub response_example: String,
     pub method: String,
     pub url: String,
     pub query: Variables,
     pub headers: Variables,
     pub body: Option<String>,
     pub body_type: String,
+    #[serde(skip_serializing_if = "Variables::is_empty")]
+    pub fields: Variables,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<UploadFile>,
+    /// Unfilled file field names in imported templates; never sent on the wire.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing_files: Vec<String>,
     pub timeout_ms: u64,
     pub expect: Expectations,
 }
@@ -24,12 +59,18 @@ impl Default for Request {
         Self {
             name: String::new(),
             collection: "默认分组".into(),
+            description: String::new(),
+            parameter_docs: Variables::new(),
+            response_example: String::new(),
             method: "GET".into(),
             url: String::new(),
             query: Variables::new(),
             headers: Variables::new(),
             body: None,
             body_type: "text".into(),
+            fields: Variables::new(),
+            files: Vec::new(),
+            missing_files: Vec::new(),
             timeout_ms: 15000,
             expect: Expectations::default(),
         }

@@ -1,11 +1,15 @@
 use crate::model::{Check, Expectations, Outcome, Request};
 use anyhow::{Result, anyhow, ensure};
 use reqwest::blocking::Client;
-use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Method, Url};
 use serde_json::Value;
 use std::io::Read;
+use std::path::Path;
 use std::time::{Duration, Instant};
+
+mod payload;
+pub use payload::{delete_attachment, resolve_files, upload_attachment};
 
 const BODY_LIMIT: usize = 1024 * 1024;
 
@@ -23,12 +27,12 @@ pub fn client() -> Result<Client> {
 
 pub fn validate(request: &Request) -> Result<()> {
     validate_url(&request.url, false)?;
-    validate_fields(request)
+    validate_fields(request, false)
 }
 
 pub fn validate_template(request: &Request) -> Result<()> {
     validate_url(&request.url, true)?;
-    validate_fields(request)
+    validate_fields(request, true)
 }
 
 fn validate_url(raw: &str, template: bool) -> Result<()> {
@@ -76,7 +80,7 @@ fn validate_url(raw: &str, template: bool) -> Result<()> {
     Ok(())
 }
 
-fn validate_fields(request: &Request) -> Result<()> {
+fn validate_fields(request: &Request, template: bool) -> Result<()> {
     ensure!(
         matches!(
             request.method.as_str(),
@@ -96,6 +100,7 @@ fn validate_fields(request: &Request) -> Result<()> {
             !matches!(
                 name.as_str(),
                 "host"
+                    | "x-apitty-token"
                     | "content-length"
                     | "connection"
                     | "transfer-encoding"
@@ -111,15 +116,14 @@ fn validate_fields(request: &Request) -> Result<()> {
         ensure!(seen.insert(name), "请求头名称重复（忽略大小写）");
         ensure!(HeaderValue::from_str(value).is_ok(), "请求头值无效");
     }
-    ensure!(
-        matches!(request.body_type.as_str(), "json" | "text" | "form"),
-        "请求体类型必须为 json、text 或 form"
-    );
+    payload::validate(request, template)?;
     if let Some(body) = &request.body {
         ensure!(body.len() <= BODY_LIMIT, "请求体不能超过 1 MiB");
         if request.body_type == "json" {
             serde_json::from_str::<serde::de::IgnoredAny>(body)
                 .map_err(|e| anyhow!("JSON 请求体无效（行 {}，列 {}）", e.line(), e.column()))?;
+        } else if request.body_type == "xml" {
+            crate::privacy::check_xml(body, false)?;
         }
     }
     if let Some(status) = request.expect.status {
@@ -141,19 +145,20 @@ fn validate_fields(request: &Request) -> Result<()> {
     Ok(())
 }
 
-pub fn execute(client: &Client, request: &Request) -> Outcome {
+pub fn execute(client: &Client, request: &Request, data: &Path) -> Outcome {
     let mut outcome = Outcome::default();
     let start = Instant::now();
-    let result = validate(request).and_then(|()| send(client, request, &mut outcome));
+    let result = validate(request).and_then(|()| send(client, request, data, &mut outcome));
     outcome.elapsed_ms = start.elapsed().as_millis() as u64;
     match result {
         Ok(()) => evaluate(&request.expect, &mut outcome),
         Err(error) => outcome.error = Some(error.to_string()),
     }
+    payload::scrub_echo(data, request, &mut outcome);
     outcome
 }
 
-fn send(client: &Client, request: &Request, outcome: &mut Outcome) -> Result<()> {
+fn send(client: &Client, request: &Request, data: &Path, outcome: &mut Outcome) -> Result<()> {
     let method = Method::from_bytes(request.method.as_bytes())?;
     let mut builder = client
         .request(method, &request.url)
@@ -162,21 +167,7 @@ fn send(client: &Client, request: &Request, outcome: &mut Outcome) -> Result<()>
     for (key, value) in &request.headers {
         builder = builder.header(key, value);
     }
-    if let Some(body) = &request.body {
-        if !request
-            .headers
-            .keys()
-            .any(|k| k.eq_ignore_ascii_case("content-type"))
-        {
-            let mime = match request.body_type.as_str() {
-                "json" => "application/json",
-                "form" => "application/x-www-form-urlencoded",
-                _ => "text/plain; charset=utf-8",
-            };
-            builder = builder.header(CONTENT_TYPE, mime);
-        }
-        builder = builder.body(body.clone());
-    }
+    let builder = payload::attach(builder, data, request)?;
     // reqwest errors may include the full URL, query parameters or credentials.
     let response = builder.send().map_err(|e| {
         if e.is_timeout() {

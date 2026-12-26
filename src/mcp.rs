@@ -1,14 +1,14 @@
-mod tools;
+pub(crate) mod tools;
 
 use crate::app::App;
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Read, Write};
 
-const MAX_LINE: u64 = 2 * 1024 * 1024;
+const MAX_LINE: u64 = 12 * 1024 * 1024;
 const PROTOCOLS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-fn call(app: &App, name: &str, mut args: Value) -> Result<Value> {
+pub(crate) fn call(app: &App, name: &str, mut args: Value) -> Result<Value> {
     if !matches!(name, "get_run" | "send_request") {
         return app.call(name, args);
     }
@@ -112,6 +112,9 @@ pub fn serve(app: &App) -> Result<()> {
     let mut line = Vec::new();
     loop {
         line.clear();
+        if line.capacity() > 1024 * 1024 {
+            line.shrink_to(65536);
+        }
         let n = input
             .by_ref()
             .take(MAX_LINE + 1)
@@ -123,7 +126,7 @@ pub fn serve(app: &App) -> Result<()> {
             if line.last() != Some(&b'\n') {
                 input.skip_until(b'\n')?;
             }
-            Some(error(Value::Null, -32600, "Message exceeds 2 MiB"))
+            Some(error(Value::Null, -32600, "Message exceeds 12 MiB"))
         } else {
             match serde_json::from_slice(&line) {
                 Ok(value) => handle(app, value, &mut initialized),

@@ -10,6 +10,39 @@ use std::time::Duration;
 
 const MARKER: &str = "temporary-echo-marker";
 
+#[test]
+fn portable_workspace_follows_the_executable_unless_overridden() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let exe = bin.join(format!("apitty{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_apitty"), &exe).unwrap();
+    std::fs::write(bin.join("apitty.portable"), []).unwrap();
+    let mut command = Command::new(exe);
+    command
+        .current_dir(dir.path())
+        .env_remove("APITTY_DATA_DIR")
+        .env_remove("APITTY_TEST_PROFILES")
+        .env_remove("APITTY_ALLOWED_ORIGINS")
+        .env("LOCALAPPDATA", dir.path())
+        .env("XDG_DATA_HOME", dir.path())
+        .env("HOME", dir.path())
+        .arg("mcp")
+        .stdin(Stdio::null());
+    assert!(command.status().unwrap().success());
+    assert!(bin.join("data/apitty.sqlite3").is_file());
+    assert!(!dir.path().join("data/apitty.sqlite3").exists());
+    let other = dir.path().join("override");
+    assert!(
+        command
+            .env("APITTY_DATA_DIR", &other)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(other.join("apitty.sqlite3").is_file());
+}
+
 struct Mcp {
     process: Child,
     replies: Receiver<String>,
@@ -307,4 +340,126 @@ fn mcp_rejects_the_entire_batch_before_any_network_io() {
             std::io::ErrorKind::WouldBlock
         );
     }
+}
+
+#[test]
+fn load_test_respects_scope_and_rate_and_persists_only_summary() {
+    let dir = tempfile::tempdir().unwrap();
+    let (origin, hits) = echo_service(20);
+    let mut mcp = Mcp::start(dir.path(), &origin);
+    mcp.rejected(
+        "start_load_test",
+        json!({"request":{"url":"http://127.0.0.1:1"}}),
+    );
+    mcp.rejected("save_test_settings", json!({"rate":0}));
+    mcp.call(
+        "save_test_settings",
+        json!({"rate":10,"concurrency":3,"total":5}),
+    );
+    let req = json!({"url":format!("{origin}/page"),"expect":{"status":201}});
+    let started = mcp.call("start_load_test", json!({"request":req}));
+    let id = &started["job_id"];
+    assert_eq!(started["planned"], 5);
+    mcp.rejected("start_load_test", json!({"request":req}));
+    mcp.rejected("stop_load_test", json!({"job_id":"wrong"}));
+    for _ in 0..5 {
+        assert!(
+            hits.recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .contains("/page")
+        );
+    }
+    let report = wait_report(&mut mcp, id);
+    assert_eq!(report["phase"], "completed");
+    assert_eq!(report["failed"], 5);
+    assert_eq!(report["statuses"]["200"], 5);
+    assert!(report["elapsed_ms"].as_u64().unwrap() >= 390);
+    assert!(report["p99_ms"].as_f64().unwrap() >= report["p50_ms"].as_f64().unwrap());
+    assert_eq!(mcp.call("list_history", json!({}))["history"], json!([]));
+    let second = mcp.call(
+        "start_load_test",
+        json!({"request":req,"total":10,"rate":1}),
+    );
+    hits.recv_timeout(Duration::from_secs(3)).unwrap();
+    mcp.call("stop_load_test", json!({"job_id":second["job_id"]}));
+    let stopped = wait_report(&mut mcp, &second["job_id"]);
+    assert_eq!(stopped["phase"], "stopped");
+    assert!(stopped["total"].as_u64().unwrap() < 10);
+    mcp.close();
+    let mut reopened = Mcp::start(dir.path(), &origin);
+    assert_eq!(
+        reopened.call("get_report", json!({"id":report["report_id"]})),
+        report
+    );
+    assert_eq!(
+        reopened.call("list_reports", json!({}))["reports"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(reopened.call("get_test_settings", json!({}))["total"], 5);
+}
+
+fn wait_report(client: &mut Mcp, id: &Value) -> Value {
+    for _ in 0..100 {
+        let status = client.call("get_load_test", json!({"job_id":id}));
+        if status["report_id"].is_number() {
+            return status;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    panic!("load job did not finish")
+}
+
+#[test]
+fn case_matrix_preflights_all_rows_and_links_coverage_without_sharing_credentials() {
+    let dir = tempfile::tempdir().unwrap();
+    let (origin, hits) = echo_service(2);
+    let mut client = Mcp::start(dir.path(), &origin);
+    let saved = client.call(
+        "save_request",
+        json!({"request":{
+            "url":format!("{origin}/{{{{path}}}}"),"name":"matrix",
+            "headers":{"Authorization":"Bearer {{token}}","X-Mode":"base"}
+        }}),
+    );
+    let mut suite = json!({"id":saved["id"],"variables":{"token":MARKER},"cases":[
+        {"name":"normal","variables":{"path":"page"},"headers":{"x-mode":"override"},"expect":{"status":200,"contains":"OK"}},
+        {"name":"conflict","variables":{"path":"fail"},"expect":{"status":404}},
+        {"name":"skip"}],"stop_on_failure":true});
+    client.rejected("run_cases", suite.clone());
+    assert!(hits.try_recv().is_err());
+    suite["cases"][2]["variables"] = json!({"path":"page"});
+    let mut duplicate = suite.clone();
+    duplicate["cases"][1]["headers"] = json!({"X-Test":"1","x-test":"2"});
+    client.rejected("run_cases", duplicate);
+    assert!(hits.try_recv().is_err());
+    let results = client.call("run_cases", suite);
+    assert_eq!(results["success"], 1);
+    assert_eq!(results["failed"], 1);
+    assert_eq!(results["skipped"], 1);
+    let first = client.call("get_run", json!({"id":results["results"][0]["run_id"]}));
+    assert_eq!(first["sent"]["headers"]["x-mode"], "override");
+    assert!(first["sent"]["headers"].get("X-Mode").is_none());
+    assert!(
+        !results["results"][1]["failed_checks"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let run_id = &results["results"][1]["run_id"];
+    let coverage = client.call(
+        "check_coverage",
+        json!({"run_id":run_id,"report":
+        "SF:a.rs\nDA:1,1\nDA:2,0\nend_of_record\nSF:b.rs\nDA:1,0\nend_of_record\n",
+        "file_filter":"a.rs","min_coverage":50}),
+    );
+    assert_eq!(coverage["run_id"], *run_id);
+    assert_eq!(coverage["passed"], true);
+    assert_eq!(coverage["total"], 2);
+    assert!(hits.recv().unwrap().contains("/page"));
+    assert!(hits.recv().unwrap().contains("/fail"));
+    client.rejected("assistant_chat", json!({}));
+    client.rejected("assistant_save", json!({}));
 }
