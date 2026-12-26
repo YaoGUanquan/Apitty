@@ -172,6 +172,7 @@ function draftOf(request = {}) {
   return {
     name: request.name || '', collection: request.collection || '', method: request.method || 'GET',
     url: request.url || '', query: Object.entries(request.query || {}), headers: Object.entries(request.headers || {}),
+    disabledHeaders: (request.disabled_default_headers || []).map(key => key.toLowerCase()),
     ...payloadDraft(request), ...docsDraft(request), timeout: request.timeout_ms ?? 15000,
     status: expect.status ?? '', contains: expect.contains ?? '', maxMs: expect.max_ms ?? '',
     assertions: Object.entries(expect.json_equals || {}).map(([key, value]) => [key, JSON.stringify(value)])
@@ -182,6 +183,7 @@ function capture() {
   current.draft = {
     name: $('name').value, collection: $('collection').value, method: $('method').value,
     url: $('url').value, query: readRows('query'), headers: readRows('header-rows'),
+    disabledHeaders: current.draft.disabledHeaders,
     ...readPayload(), ...readDocs(), timeout: $('timeout').value,
     status: $('status').value, contains: $('contains').value, maxMs: $('max-ms').value,
     assertions: readRows('expect-rows')
@@ -205,7 +207,7 @@ function requestOfEditor() {
   }
   return {
     name: d.name.trim(), collection: d.collection.trim(), method: d.method, url: d.url.trim(),
-    query: toObject(d.query, '参数'), headers: toObject(d.headers, '请求头'),
+    query: toObject(d.query, '参数'), ...requestHeaders(d),
     ...payloadRequest(d), ...docsRequest(d), timeout_ms: Number(d.timeout),
     expect: {
       status: d.status ? Number(d.status) : null, contains: d.contains || null,
@@ -222,6 +224,7 @@ function editSection(section) {
     $(node.dataset.edit).hidden = !active;
   }
   $('edit-content').scrollTop = 0;
+  if (section === 'headers') renderDefaultHeaders();
 }
 
 function editorIndicators() {
@@ -266,6 +269,9 @@ $('editor').oninput = event => {
   tab.classList.add('dirty');
   if (event.target === $('name')) tab.querySelector('.tab-label').textContent = tabName(current);
   if (event.target === $('method')) tab.querySelector('.method').replaceWith(methodLabel($('method').value));
+  if (current.section === 'headers' && (event.target === $('url') || $('header-rows').contains(event.target))) {
+    renderDefaultHeaders();
+  }
   editorIndicators();
 };
 $('format').onclick = () => {

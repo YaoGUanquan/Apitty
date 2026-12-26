@@ -317,7 +317,7 @@ impl App {
 
     fn client(&self) -> Result<&reqwest::blocking::Client> {
         if self.client.get().is_none() {
-            let _ = self.client.set(http::client()?);
+            let _ = self.client.set(http::api_client()?);
         }
         self.client.get().context("客户端未初始化")
     }

@@ -361,7 +361,12 @@ pub fn snapshot(template: &Request, vars: &Variables) -> Request {
         })
         .collect();
     // Repeated short secrets can exceed the expansion limit when masked.
-    render(template, &masked).unwrap_or_else(|_| template.clone())
+    let mut sent = render(template, &masked).unwrap_or_else(|_| template.clone());
+    let defaults: Vec<_> = crate::http::default_headers(&sent)
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+    sent.headers.extend(defaults);
+    sent
 }
 
 fn scrub_json(value: &mut Value, secrets: &[&str]) -> bool {

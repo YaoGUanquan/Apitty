@@ -2,7 +2,6 @@ use crate::model::{Outcome, Request, UploadFile};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::blocking::{Body, RequestBuilder, multipart};
-use reqwest::header::CONTENT_TYPE;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
@@ -349,6 +348,22 @@ pub(super) fn scrub_echo(data: &Path, request: &Request, outcome: &mut Outcome) 
     }
 }
 
+pub(super) fn content_type(request: &Request) -> Option<&str> {
+    if request.body_type == "multipart" {
+        return Some("multipart/form-data");
+    }
+    if let Some(file) = request.files.first() {
+        return Some(&file.mime);
+    }
+    request.body.as_ref()?;
+    Some(match request.body_type.as_str() {
+        "json" => "application/json",
+        "form" => "application/x-www-form-urlencoded",
+        "xml" => "application/xml; charset=utf-8",
+        _ => "text/plain; charset=utf-8",
+    })
+}
+
 pub(super) fn attach(
     mut builder: RequestBuilder,
     data: &Path,
@@ -367,22 +382,10 @@ pub(super) fn attach(
         }
         return Ok(builder.multipart(form));
     }
-    let mime = if let Some(file) = request.files.first() {
+    if let Some(file) = request.files.first() {
         builder = builder.body(Body::sized(stream(data, file)?, file.size));
-        file.mime.as_str()
     } else if let Some(body) = &request.body {
         builder = builder.body(body.clone());
-        match request.body_type.as_str() {
-            "json" => "application/json",
-            "form" => "application/x-www-form-urlencoded",
-            "xml" => "application/xml; charset=utf-8",
-            _ => "text/plain; charset=utf-8",
-        }
-    } else {
-        return Ok(builder);
-    };
-    if !has_content_type(request) {
-        builder = builder.header(CONTENT_TYPE, mime);
     }
     Ok(builder)
 }

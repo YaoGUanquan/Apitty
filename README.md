@@ -70,6 +70,12 @@ codex mcp get apitty
 
 > 对已保存的本地回显接口做 20 次压测，并发 2，每秒最多启动 5 次。用同一进程轮询到结束，给出通过数、失败数、P95、状态码分布和报告编号。
 
+## 请求头
+
+**请求头 → 自动请求头** 显示默认的 `Accept: */*`、`User-Agent: Apitty/版本号`、`Cache-Control: no-cache` 和 `Accept-Encoding: gzip`。有 Range 时默认改用 `Accept-Encoding: identity`。按正文类型和文件 MIME 生成 Content-Type；Host、长度和上传边界由客户端处理。点击“自定义”可覆盖，名称不区分大小写。要关闭压缩协商，将 Accept-Encoding 设为 `identity`。
+
+可取消勾选 User-Agent、Cache-Control 和普通请求体的 Content-Type。MCP 在请求对象中传 `"disabled_default_headers":["user-agent","cache-control"]`，也可指定 `"content-type"`。multipart 的 Content-Type 和边界必须自动生成。保存模板只保留手填项和关闭选项；历史的 `sent.headers` 包含生效的默认值，不记录传输层动态生成的边界。
+
 ## 请求与测试
 
 下面是 `save_request` 的参数，也是 `send_request` 可直接使用的模板结构。先用 `save_environment` 保存 `{"name":"本地","variables":{"base_url":"http://127.0.0.1:8090"}}`，然后在执行时指定 `"environment":"本地"`。

@@ -41,6 +41,8 @@ pub struct Request {
     pub url: String,
     pub query: Variables,
     pub headers: Variables,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub disabled_default_headers: Vec<String>,
     pub body: Option<String>,
     pub body_type: String,
     #[serde(skip_serializing_if = "Variables::is_empty")]
@@ -66,6 +68,7 @@ impl Default for Request {
             url: String::new(),
             query: Variables::new(),
             headers: Variables::new(),
+            disabled_default_headers: Vec::new(),
             body: None,
             body_type: "text".into(),
             fields: Variables::new(),

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apitty-version" content="__APITTY_VERSION__">
   <meta name="apitty-token" content="__APITTY_TOKEN__">
   <title>Apitty · API 工作台</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
@@ -111,6 +112,7 @@
           <div id="query"></div>
           <div id="headers" hidden>
             <div id="header-rows"></div>
+            <div id="default-headers"></div>
             <p>密钥请使用占位符，如 Bearer {{token}}，实际值在「环境与临时变量」里填写。</p>
           </div>
           <div id="body" hidden>

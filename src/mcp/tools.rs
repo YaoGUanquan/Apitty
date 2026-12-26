@@ -23,10 +23,10 @@ pub fn list() -> Value {
     let map = json!({"type":"object","additionalProperties":text});
     let expect = schema(
         json!({
-            "status":{"type":"integer","minimum":100,"maximum":599,"description":"Expected HTTP status. Default: any 2xx."},
+            "status":{"type":["integer","null"],"minimum":100,"maximum":599,"description":"Expected HTTP status. Default: any 2xx."},
             "json_equals":{"type":"object","additionalProperties":true,"description":"Map of JSON Pointer paths to exact expected JSON values. Example: {\"/data/0/id\":42}."},
-            "max_ms":{"type":"integer","minimum":0},
-            "contains":{"type":"string","description":"Case-sensitive response substring."}
+            "max_ms":{"type":["integer","null"],"minimum":0},
+            "contains":{"type":["string","null"],"description":"Case-sensitive response substring."}
         }),
         &[],
     );
@@ -35,13 +35,14 @@ pub fn list() -> Value {
             "name":text, "collection":text, "url":{"type":"string","description":"Absolute HTTP(S) URL. Use {{name}} variables in URL, header and query values, and body."},
             "method":{"type":"string","enum":["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"],"default":"GET"},
             "query":map, "headers":map, "description":text, "parameter_docs":map,"response_example":text,
+            "disabled_default_headers":{"type":"array","maxItems":3,"uniqueItems":true,"items":{"type":"string","enum":["user-agent","cache-control","content-type"]},"description":"Disable optional automatic headers. Custom headers override defaults. Multipart Content-Type is always generated."},
             "fields":map,
             "missing_files":{"type":"array","items":text,"maxItems":8,"description":"Unresolved file fields in imported templates. Supply matching attachments before sending."},
             "files":{"type":"array","maxItems":8,"items":schema(json!({
                 "id":{"type":"string","description":"Completed upload_attachment id"},
                 "filename":text,"field":text,"mime":text,"size":{"type":"integer"}
             }), &["id","filename"])},
-            "body":{"type":"string","description":"Raw string. JSON must be serialized; put {{variables}} inside JSON strings. Form bodies must be URL encoded."},
+            "body":{"type":["string","null"],"description":"Raw string. JSON must be serialized; put {{variables}} inside JSON strings. Form bodies must be URL encoded."},
             "body_type":{"type":"string","enum":["none","text","json","form","xml","binary","multipart"],"default":"text","description":"For binary use one file, e.g. mime application/zip. For multipart use fields and/or files; boundary is automatic."},
             "timeout_ms":{"type":"integer","minimum":1,"maximum":120000,"default":15000},
             "expect":expect

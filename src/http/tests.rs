@@ -37,10 +37,101 @@ fn wire_request(mut request: Request, reply: String, data: &Path) -> (Outcome, S
         reader.get_mut().write_all(reply.as_bytes()).unwrap();
         (wire, body)
     });
-    let outcome = execute(&client().unwrap(), &request, data);
+    let outcome = execute(&api_client().unwrap(), &request, data);
     assert!(outcome.status.is_some(), "{:?}", outcome.error);
     let (head, body) = worker.join().unwrap();
     (outcome, head, body)
+}
+
+#[test]
+fn default_headers_match_wire_and_snapshot_without_changing_templates() {
+    let reply = "HTTP/1.1 204 No Content\r\n\r\n";
+    let mut request = Request {
+        method: "POST".into(),
+        body_type: "json".into(),
+        body: Some("{}".into()),
+        ..Default::default()
+    };
+    let verify = |request: &Request, expected: &[(&str, &str)]| {
+        let sent = crate::privacy::snapshot(request, &Default::default());
+        let (_, head, _) = wire_request(request.clone(), reply.into(), Path::new("."));
+        for (key, expected) in expected {
+            let actual: Vec<_> = head
+                .lines()
+                .filter_map(|line| line.split_once(": "))
+                .filter(|(name, _)| name.eq_ignore_ascii_case(key))
+                .map(|(_, value)| value)
+                .collect();
+            let recorded: Vec<_> = sent
+                .headers
+                .iter()
+                .filter(|(name, _)| name.eq_ignore_ascii_case(key))
+                .map(|(_, value)| value.as_str())
+                .collect();
+            assert_eq!(actual, recorded, "{key}");
+            if expected.is_empty() {
+                assert!(actual.is_empty(), "{key}");
+            } else {
+                assert_eq!(actual, [*expected], "{key}");
+            }
+        }
+    };
+    verify(
+        &request,
+        &[
+            ("Accept", "*/*"),
+            ("User-Agent", AGENT),
+            ("Cache-Control", "no-cache"),
+            ("Accept-Encoding", "gzip"),
+            ("Content-Type", "application/json"),
+        ],
+    );
+    assert!(request.headers.is_empty());
+    assert!(json!(request).get("disabled_default_headers").is_none());
+    request.disabled_default_headers = vec![
+        "user-AGENT".into(),
+        "Cache-Control".into(),
+        "CONTENT-type".into(),
+    ];
+    request.headers.insert("rAnGe".into(), "bytes=0-3".into());
+    verify(
+        &request,
+        &[
+            ("Accept", "*/*"),
+            ("User-Agent", ""),
+            ("Cache-Control", ""),
+            ("Accept-Encoding", "identity"),
+            ("Content-Type", ""),
+        ],
+    );
+    let custom = [
+        ("ACCEPT", "application/json"),
+        ("user-agent", "custom/1"),
+        ("cache-CONTROL", "max-age=15"),
+        ("Accept-encoding", "gzip"),
+        ("content-type", "application/problem+json"),
+    ];
+    request
+        .headers
+        .extend(custom.map(|(key, value)| (key.to_owned(), value.to_owned())));
+    verify(&request, &custom);
+}
+
+#[test]
+fn rejects_unsupported_and_duplicate_default_header_switches() {
+    let mut request = Request {
+        url: "https://example.org".into(),
+        ..Default::default()
+    };
+    for name in ["Host", "Accept", "Accept-Encoding", "X-Other"] {
+        request.disabled_default_headers = vec![name.into()];
+        assert!(validate_template(&request).is_err());
+    }
+    request.disabled_default_headers = vec!["User-Agent".into(), "user-agent".into()];
+    assert!(validate(&request).is_err());
+    request.body_type = "multipart".into();
+    request.disabled_default_headers = vec!["content-type".into()];
+    assert!(validate_template(&request).is_err());
 }
 
 #[test]
@@ -82,10 +173,24 @@ fn streams_zip_bytes_and_multipart_without_serializing_attachment_contents() {
     let (_, head, body) = wire_request(request.clone(), reply.into(), data);
     assert!(head.contains("content-type: application/zip\r\n"));
     assert_eq!(body, zip);
+    assert_eq!(
+        crate::privacy::snapshot(&request, &Default::default()).headers["Content-Type"],
+        "application/zip"
+    );
+    request.disabled_default_headers.push("Content-Type".into());
+    let (_, head, body) = wire_request(request.clone(), reply.into(), data);
+    assert!(!head.contains("content-type:"));
+    assert_eq!(body, zip);
+    request.disabled_default_headers.clear();
 
     request.body_type = "multipart".into();
     request.fields.insert("purpose".into(), "示例".into());
     let (_, head, body) = wire_request(request.clone(), reply.into(), data);
+    assert_eq!(head.matches("content-type:").count(), 1);
+    assert_eq!(
+        crate::privacy::snapshot(&request, &Default::default()).headers["Content-Type"],
+        "multipart/form-data"
+    );
     let boundary = head
         .lines()
         .find_map(|line| line.strip_prefix("content-type: multipart/form-data; boundary="))
@@ -366,7 +471,7 @@ fn times_out_without_echoing_the_url() {
         timeout_ms: 80,
         ..Default::default()
     };
-    let outcome = execute(&client().unwrap(), &request, Path::new("."));
+    let outcome = execute(&api_client().unwrap(), &request, Path::new("."));
     assert_eq!(outcome.error.as_deref(), Some("请求超时"));
     assert!(!outcome.passed);
 }

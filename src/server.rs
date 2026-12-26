@@ -141,6 +141,8 @@ fn router(state: Arc<Server>) -> Router {
                         "\n",
                         include_str!("../ui/studio.css"),
                         "\n",
+                        include_str!("../ui/headers.css"),
+                        "\n",
                         include_str!("../ui/update.css")
                     ),
                 )
@@ -164,6 +166,8 @@ fn router(state: Arc<Server>) -> Router {
                         "\n;",
                         include_str!("../ui/assistant.js"),
                         "\n;",
+                        include_str!("../ui/headers.js"),
+                        "\n;",
                         include_str!("../ui/update.js")
                     ),
                 )
@@ -185,7 +189,11 @@ fn asset(mime: &'static str, text: &'static str) -> impl IntoResponse {
 }
 
 async fn index(State(server): State<Arc<Server>>) -> Html<String> {
-    Html(include_str!("../ui/index.html").replace("__APITTY_TOKEN__", &server.token))
+    Html(
+        include_str!("../ui/index.html")
+            .replace("__APITTY_TOKEN__", &server.token)
+            .replace("__APITTY_VERSION__", env!("CARGO_PKG_VERSION")),
+    )
 }
 
 async fn protect(State(server): State<Arc<Server>>, request: Request, next: Next) -> Response {

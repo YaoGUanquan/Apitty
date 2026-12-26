@@ -12,10 +12,20 @@ mod payload;
 pub use payload::{delete_attachment, resolve_files, upload_attachment};
 
 const BODY_LIMIT: usize = 1024 * 1024;
+const AGENT: &str = concat!("Apitty/", env!("CARGO_PKG_VERSION"));
 
 pub fn client() -> Result<Client> {
-    Client::builder()
-        .user_agent(concat!("Apitty/", env!("CARGO_PKG_VERSION")))
+    build_client(Client::builder().user_agent(AGENT))
+}
+
+// API requests choose User-Agent per template. Client defaults would restore
+// it even after an explicit opt-out.
+pub fn api_client() -> Result<Client> {
+    build_client(Client::builder())
+}
+
+fn build_client(builder: reqwest::blocking::ClientBuilder) -> Result<Client> {
+    builder
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
@@ -23,6 +33,45 @@ pub fn client() -> Result<Client> {
         .pool_idle_timeout(Duration::from_secs(30))
         .build()
         .map_err(|_| anyhow!("无法初始化 HTTP 客户端，请检查系统证书"))
+}
+
+/// Only application defaults belong in the snapshot. Multipart's boundary,
+/// Host and Content-Length are generated later by the HTTP transport.
+pub(crate) fn default_headers(request: &Request) -> impl Iterator<Item = (&'static str, &str)> {
+    let mut accept = Some("*/*");
+    let mut agent = Some(AGENT);
+    let mut cache = Some("no-cache");
+    let mut encoding = Some("gzip");
+    let mut mime = payload::content_type(request);
+    for key in request
+        .headers
+        .keys()
+        .chain(&request.disabled_default_headers)
+    {
+        if key.eq_ignore_ascii_case("Accept") {
+            accept = None;
+        } else if key.eq_ignore_ascii_case("User-Agent") {
+            agent = None;
+        } else if key.eq_ignore_ascii_case("Cache-Control") {
+            cache = None;
+        } else if key.eq_ignore_ascii_case("Range") {
+            // Explicit identity prevents the gzip decoder from negotiating a compressed range.
+            encoding = encoding.map(|_| "identity");
+        } else if key.eq_ignore_ascii_case("Accept-Encoding") {
+            encoding = None;
+        } else if key.eq_ignore_ascii_case("Content-Type") {
+            mime = None;
+        }
+    }
+    [
+        ("Accept", accept),
+        ("User-Agent", agent),
+        ("Cache-Control", cache),
+        ("Accept-Encoding", encoding),
+        ("Content-Type", mime),
+    ]
+    .into_iter()
+    .filter_map(|(key, value)| value.map(|v| (key, v)))
 }
 
 pub fn validate(request: &Request) -> Result<()> {
@@ -94,6 +143,24 @@ fn validate_fields(request: &Request, template: bool) -> Result<()> {
     );
     ensure!(request.headers.len() <= 128, "请求头最多 128 项");
     let mut seen = std::collections::HashSet::new();
+    for key in &request.disabled_default_headers {
+        let key =
+            HeaderName::from_bytes(key.as_bytes()).map_err(|_| anyhow!("默认请求头名称无效"))?;
+        ensure!(
+            matches!(
+                key.as_str(),
+                "user-agent" | "cache-control" | "content-type"
+            ),
+            "仅可关闭 User-Agent、Cache-Control 或 Content-Type"
+        );
+        ensure!(
+            key != "content-type" || request.body_type != "multipart",
+            "multipart 必须自动设置 Content-Type 和边界"
+        );
+        ensure!(seen.insert(key), "关闭的默认请求头重复（忽略大小写）");
+    }
+    // An explicit value always wins, even when its automatic default is off.
+    seen.clear();
     for (key, value) in &request.headers {
         let name = HeaderName::from_bytes(key.as_bytes()).map_err(|_| anyhow!("请求头名称无效"))?;
         ensure!(
@@ -166,6 +233,11 @@ fn send(client: &Client, request: &Request, data: &Path, outcome: &mut Outcome) 
         .timeout(Duration::from_millis(request.timeout_ms));
     for (key, value) in &request.headers {
         builder = builder.header(key, value);
+    }
+    for (key, value) in default_headers(request) {
+        if key != "Content-Type" || request.body_type != "multipart" {
+            builder = builder.header(key, value);
+        }
     }
     let builder = payload::attach(builder, data, request)?;
     // reqwest errors may include the full URL, query parameters or credentials.
