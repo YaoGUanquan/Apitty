@@ -110,7 +110,7 @@ fn listen(listener: TcpListener, session: Arc<Session>) {
             Ok((mut socket, peer))
                 if peer.ip().is_loopback()
                     && WORKERS
-                        .fetch_update(Ordering::AcqRel, Ordering::Relaxed, |n| {
+                        .try_update(Ordering::AcqRel, Ordering::Relaxed, |n| {
                             (n < 4).then_some(n + 1)
                         })
                         .is_ok() =>
