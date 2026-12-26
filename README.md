@@ -12,7 +12,11 @@
 | 任务 | 工作台入口 | MCP 工具 |
 | --- | --- | --- |
 | [发送 JSON、XML、ZIP 或 multipart](docs/attachments.md) | 请求体 → 选择类型、文件和 MIME | `upload_attachment`、`delete_attachment`、`send_request` |
-| [导入 Apifox、Postman、OpenAPI，整理说明](docs/imports.md) | 导入接口 → 预览；编辑器 → 文档 | `preview_import`、`import_collection`、`export_markdown` |
+| [Apifox、Postman 双向交换和前置 URL](docs/imports.md) | 导入接口 → 预览；文档 → 导出到 Apifox / Postman | `preview_import`、`import_collection`、`export_collection`、`export_markdown` |
+| [提测、人工验收、报告和失败复测](docs/delivery.md) | 提测 → 测试计划 / 发起提测 / 结果与复测 | `qa_save_plan`、`qa_preview`、`qa_run`、`qa_report`、`qa_export` |
+| [接口文档与契约用例](docs/contracts.md) | 提测 → 契约文档 | `contract_preview`、`contract_apply`、`contract_generate`、`contract_export` |
+| [多步场景与授权安全回归](docs/scenarios.md) | 提测 → 场景与权限 | `scenario_catalog`、`scenario_preview`、`qa_run` |
+| [报告、文档、用例和其他文件的保存位置](docs/outputs.md) | 设置 → 存储位置 | `output_export`；目录由用户在工作台设置 |
 | [压测、黑盒用例、行覆盖率和报告](docs/testing.md) | 测试中心 | `start_load_test`、`get_load_test`、`stop_load_test`、`run_cases`、`check_coverage`、`list_reports`、`get_report` |
 | [运行本机项目测试](docs/runner.md) | 测试中心 → 白盒测试 | `list_test_profiles`、`run_whitebox` |
 | [代理、HAR、PCAP/PCAPNG 和 Wirefin](docs/traffic.md) | 流量 → 选择来源 → 筛选 → 转为请求 | `traffic_list`、`traffic_get`、`traffic_to_request` 等 10 个工具 |
@@ -39,7 +43,7 @@ cargo build --release --locked
 
 **并行试用**：将程序放在可写的独立文件夹，在程序旁创建空文件 `apitty.portable`。该程序启动的桌面、浏览器服务和 MCP 会共用旁边的 `data` 文件夹，与旧版数据隔离。显式指定的 `APITTY_DATA_DIR` 优先于便携模式。
 
-**从 0.1 升级**：先退出使用同一工作区的旧工作台和 MCP，备份工作区目录。0.2 首次打开时会在事务内升级数据库，保留原有请求、环境和历史，增加设置与报告表。旧程序无法重新打开升级后的库。需要回退时先退出 0.2，保留新工作区副本，再用旧版打开升级前的备份。
+**升级旧工作区**：先退出使用同一工作区的旧工作台和 MCP，备份工作区目录。0.2 首次打开时会在事务内升级数据库，保留原有请求、环境和历史，增加设置、报告、契约与计划版本、提测证据表（数据库版本 3）。旧程序无法重新打开升级后的库。需要回退时先退出 0.2，保留新工作区副本，再用旧版打开升级前的备份。
 
 ## 检查和安装更新
 
@@ -64,11 +68,17 @@ codex mcp get apitty
 
 上面的例子需要先启动 `apitty serve 8090`。测试自己的接口时换成目标地址即可。其他支持 stdio 的客户端可以复制工作台中的 JSON 配置。删除 Codex 注册使用 `codex mcp remove apitty`。
 
-0.2 提供 38 个 MCP 工具。也可以直接说：
+工具列表可通过 MCP 的 `tools/list` 查看。也可以直接说：
+
+> 用 Apitty 预览 qa 环境的订单回归计划，构建版本为 v2。确认后执行，告诉我业务失败、待人工项和报告路径。
 
 > 用 Apitty 预览这份 Postman 集合，列出无法转换的项目和需要补的变量。确认后导入“订单回归”，为每个接口写说明，导出 Markdown。
 
 > 对已保存的本地回显接口做 20 次压测，并发 2，每秒最多启动 5 次。用同一进程轮询到结束，给出通过数、失败数、P95、状态码分布和报告编号。
+
+## 环境与接口路径
+
+在环境中配置前置 URL，例如 `https://qa.example.org:8443/api`。新接口只填 `/orders/{{id}}`，保存为 `{{base_url}}/orders/{{id}}`。切换环境即可改变目标。粘贴完整地址或使用其他变量仍按原模板发送。可将单个已保存请求或整个分组[导出为 Postman Collection 2.1 JSON](docs/imports.md)，供 Postman 和 Apifox 导入。
 
 ## 请求头
 
@@ -119,7 +129,7 @@ codex mcp get apitty
 
 ## 数据边界
 
-- `APITTY_DATA_DIR` 可指定工作区。默认数据库在系统本地应用数据目录的 `Apitty/apitty.sqlite3`，Windows 为 `%LOCALAPPDATA%\Apitty\apitty.sqlite3`。模板、环境、历史和报告为本地明文数据。历史保留最近 500 次，测试报告保留最近 100 份。附件在工作区 `attachments` 子目录，清空历史不会删除文件。
+- `APITTY_DATA_DIR` 可指定工作区。默认数据库在系统本地应用数据目录的 `Apitty/apitty.sqlite3`，Windows 为 `%LOCALAPPDATA%\Apitty\apitty.sqlite3`。模板、环境、历史和报告为本地明文数据。普通请求历史保留最近 500 次，测试中心报告保留最近 100 份。提测归档独立留存，默认 90 天、256 MiB，手动确认清理。导出文件默认放在工作区 `exports`，可按类别修改。附件在工作区 `attachments` 子目录，清空历史不会删除文件。
 - 实时压测进度、流量会话和代理只属于启动它们的进程。压测只存汇总，停止时等待在途请求结束。流量保存在内存中，可转为请求保存或导出 HAR。HTTPS 隧道只记录连接元数据。
 - 认证头写作 `Bearer {{token}}`，在临时变量或调用的 `variables` 中提供值。临时值覆盖环境同名变量。`token`、`api_key`、`password` 等常见敏感名称会触发脱敏；普通变量展开后会进入历史。任意文本、非标准字段和重新编码的秘密不能保证识别，避免提交含密钥的请求名、正文、断言和日志。
 - 只接入受信任的 MCP 客户端。默认可访问本机网络能到达的 HTTP(S) 地址。要限制目标，在对应进程设置 `APITTY_ALLOWED_ORIGINS`，如 `https://api.example.org,http://127.0.0.1:8090`。按协议、主机、端口匹配，不跟随重定向，不使用系统代理，不关闭证书验证。
@@ -135,4 +145,4 @@ cargo clippy --locked --release --all-targets -- -D warnings
 cargo test --locked --release
 ```
 
-测试使用临时数据库与本机回环服务。数据库结构见 [001_initial.sql](src/store/001_initial.sql) 和 [002_testing.sql](src/store/002_testing.sql)，查询与参数占位符见 [sql.rs](src/store/sql.rs) 和 [reports.rs](src/store/reports.rs)。Windows 桌面使用 Wry 和系统 WebView2，界面采用原生 HTML、CSS、JavaScript；MCP 和界面都调用 `src/app.rs`。工作台布局和独立 MCP 入口参考了 [DBX](https://github.com/t8y2/dbx) 和 [Motty](https://github.com/t8y2/motty)。
+测试使用临时数据库与本机回环服务。数据库结构见 [001_initial.sql](src/store/001_initial.sql)、[002_testing.sql](src/store/002_testing.sql) 和 [003_delivery.sql](src/store/003_delivery.sql)，查询与参数占位符见 [sql.rs](src/store/sql.rs) 和 [reports.rs](src/store/reports.rs)。Windows 桌面使用 Wry 和系统 WebView2，界面采用原生 HTML、CSS、JavaScript；MCP 和界面都调用 `src/app.rs`。工作台布局和独立 MCP 入口参考了 [DBX](https://github.com/t8y2/dbx) 和 [Motty](https://github.com/t8y2/motty)。
