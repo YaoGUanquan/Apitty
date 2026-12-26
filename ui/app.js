@@ -310,7 +310,7 @@ function selectTab(tab) {
   renderTabs();
   renderEditor();
   renderResult();
-  renderSidebar();
+  highlightSidebar();
 }
 
 function openTab({id, request, run, dirty = false, section = 'query'} = {}) {
@@ -418,27 +418,52 @@ function setSidebar(visible) {
 
 function selectSidebar(history) {
   showingHistory = history;
+  if (!history) {
+    historyRefreshId++;
+    historyRows = [];
+    moreHistory = false;
+  }
   $('history-tab').setAttribute('aria-pressed', String(history));
   $('collection-tab').setAttribute('aria-pressed', String(!history));
   $('new-side').hidden = history;
   $('clear-history').hidden = !history;
   $('search-input').value = '';
   $('search-input').placeholder = history ? '搜索已加载的历史' : '搜索请求';
-  renderSidebar();
-  perform(refresh);
+  if (!history || historyRows.length) renderSidebar();
+  perform(history ? refreshHistory : refresh);
 }
 
 const closedGroups = new Set();
+const sidebarItems = new Map();
+let highlighted;
+function highlightSidebar() {
+  highlighted?.classList.remove('current');
+  highlighted = sidebarItems.get(showingHistory ? current.run?.id : current.id);
+  highlighted?.classList.add('current');
+}
+
+function appendRequests(details, group) {
+  for (const row of group) {
+    const item = button('', 'item', () => perform(() => openSaved(row.id)));
+    item.append(methodLabel(row.method), element('span', 'item-label', row.name));
+    sidebarItems.set(row.id, item);
+    item.title = row.url;
+    details.append(item);
+  }
+}
+
 function renderSidebar() {
   const list = $('sidebar-list');
+  sidebarItems.clear();
   const search = $('search-input').value.trim().toLowerCase();
   const matches = item => [item.name, item.method, item.url, item.collection || ''].some(s => s.toLowerCase().includes(search));
-  const rows = (showingHistory ? historyRows : requests).filter(matches);
+  const source = showingHistory ? historyRows : requests;
+  const rows = search ? source.filter(matches) : source;
   const content = document.createDocumentFragment();
   if (showingHistory) {
     for (const row of rows) {
       const item = button('', 'item history-item', () => perform(() => openRun(row.id)));
-      item.classList.toggle('current', row.id === current.run?.id);
+      sidebarItems.set(row.id, item);
       const top = element('div', 'row');
       top.append(methodLabel(row.method), element('span', 'item-label', row.name || row.url),
         element('span', 'history-status ' + (row.passed ? 'pass' : 'fail'), row.status ?? '失败'));
@@ -447,12 +472,12 @@ function renderSidebar() {
       item.title = `${row.url} · ${detail}`;
       content.append(item);
     }
-    if (!rows.length) content.append(element('p', '', search ? '没有匹配的记录' : '发送请求后，记录会显示在这里。'));
+    if (!rows.length) content.append(element('p', '', historyMessage || (search ? '没有匹配的记录' : '发送请求后，记录会显示在这里。')));
     if (moreHistory) {
       const more = button('加载更早记录', 'link', () => perform(async () => {
         const before = historyRows.at(-1).id;
         const data = await call('list_history', {before, limit: 50});
-        if (historyRows.at(-1)?.id !== before) return;
+        if (historyRows !== source || historyRows.at(-1)?.id !== before) return;
         historyRows.push(...data.history);
         moreHistory = data.history.length === 50;
         renderSidebar();
@@ -470,21 +495,18 @@ function renderSidebar() {
       const details = element('details');
       const heading = element('summary');
       heading.append(icon('down'), icon('folder'), element('span', 'truncate', name), element('small', '', group.length));
+      details.append(heading);
       details.open = !!search || !closedGroups.has(name);
+      if (details.open) appendRequests(details, group);
       details.ontoggle = () => {
-        if (!search && details.isConnected) {
-          if (details.open) closedGroups.delete(name);
-          else closedGroups.add(name);
+        if (search || !details.isConnected) return;
+        if (!details.open) return closedGroups.add(name);
+        closedGroups.delete(name);
+        if (details.childElementCount === 1) {
+          appendRequests(details, group);
+          highlightSidebar();
         }
       };
-      details.append(heading);
-      for (const row of group) {
-        const item = button('', 'item', () => perform(() => openSaved(row.id)));
-        item.append(methodLabel(row.method), element('span', 'item-label', row.name));
-        item.classList.toggle('current', row.id === current.id);
-        item.title = row.url;
-        details.append(item);
-      }
       content.append(details);
     }
     if (!rows.length && search) content.append(element('p', '', '没有匹配的请求'));
@@ -505,9 +527,12 @@ function renderSidebar() {
     }
   }
   list.replaceChildren(content);
+  highlightSidebar();
 }
 
 let refreshId = 0;
+let historyRefreshId = 0;
+let historyMessage = '';
 
 // Follow each list's cursor sequentially. Superseded refreshes must not fetch more pages.
 async function loadPages(id, list, cursorKey) {
@@ -524,16 +549,50 @@ async function loadPages(id, list, cursorKey) {
   }
 }
 
+// Sending a request changes history only. Keep its refresh independent of
+// the request/environment cursors so it can't cancel a pending workspace sync.
+async function refreshHistory() {
+  if (!showingHistory) return;
+  const id = ++historyRefreshId;
+  const rows = [];
+  let more;
+  if (!historyRows.length) {
+    historyMessage = '正在加载历史记录…';
+    renderSidebar();
+  }
+  try {
+    do {
+      const limit = historyRows.length - rows.length > 50 ? 100 : 50;
+      const page = await call('list_history', {before: rows.at(-1)?.id, limit});
+      if (id !== historyRefreshId) return;
+      rows.push(...page.history);
+      more = page.history.length === limit;
+    } while (more && rows.length < historyRows.length);
+  } catch (error) {
+    if (id !== historyRefreshId) return;
+    if (!historyRows.length) {
+      historyMessage = '历史记录加载失败，请重试。';
+      renderSidebar();
+    }
+    throw error;
+  }
+  historyMessage = '';
+  historyRows = rows;
+  moreHistory = more;
+  renderSidebar();
+}
+
 async function refresh() {
   const id = ++refreshId;
+  const historyId = historyRefreshId;
   try {
-    const [saved, history, env] = await Promise.all([
-      loadPages(id, 'requests', 'before'), call('list_history', {limit: 50}), loadPages(id, 'environments', 'after')
+    const [saved, env] = await Promise.all([
+      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after')
     ]);
     if (id !== refreshId) return;
+    if (historyId === historyRefreshId) await refreshHistory();
+    if (id !== refreshId) return;
     requests = saved;
-    historyRows = history.history;
-    moreHistory = historyRows.length === 50;
     environments = env;
     const selected = $('environment').value;
     $('environment').replaceChildren(new Option('无环境', ''), ...environments.map(e => new Option(e.name, e.name)));
@@ -545,7 +604,7 @@ async function refresh() {
     $('data-count').textContent = `${collections.size} 个分组 · ${requests.length} 个请求`;
     $('local-status').className = '';
     $('local-status').textContent = '本地服务已连接';
-    renderSidebar();
+    if (!showingHistory) renderSidebar();
   } catch (error) {
     if (id !== refreshId) return;
     $('local-status').className = 'fail';
@@ -698,7 +757,7 @@ $('send-request').onclick = () => perform(async () => {
     tab.busy = false;
     if (tab === current) renderResult();
   }
-  await refresh();
+  await refreshHistory();
 });
 for (const item of $('result-nav').children) {
   item.onclick = () => {
@@ -850,7 +909,7 @@ $('run-batch').onclick = () => perform(async () => {
   } finally {
     $('run-batch').classList.remove('busy');
     for (const control of controls) control.disabled = false;
-    await refresh();
+    await refreshHistory();
   }
 });
 
@@ -898,5 +957,6 @@ $('copy-mcp').onclick = () => perform(() => copy($('config').textContent));
 
 document.addEventListener('DOMContentLoaded', () => {
   openTab();
+  renderSidebar();
   perform(refresh);
 }, {once: true});
