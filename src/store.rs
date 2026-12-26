@@ -1,0 +1,260 @@
+//! File-backed storage shared by the desktop, HTTP and stdio processes.
+//! Each operation releases its connection before returning to the caller.
+
+mod sql;
+#[cfg(test)]
+mod tests;
+
+use crate::model::{Environment, Request, RequestSummary, Run, RunSummary, SavedRequest};
+use anyhow::{Context, Result, ensure};
+use rusqlite::{Connection, OpenFlags, Row, Statement, TransactionBehavior, params};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const HISTORY_CAP: usize = 500;
+
+fn max_id_before(before: Option<i64>) -> i64 {
+    before.map_or(i64::MAX, |id| id.saturating_sub(1))
+}
+
+#[derive(Clone)]
+pub struct Store(PathBuf);
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        let store = Self(std::path::absolute(path)?);
+        let mut db = store.connect(OpenFlags::SQLITE_OPEN_CREATE)?;
+        // Lock before inspecting the schema: the UI and MCP can both be the
+        // first client to start. Never initialize an unrelated SQLite file.
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let app: i32 = tx.query_row(sql::APPLICATION_ID, [], |row| row.get(0))?;
+        let version: i32 = tx.query_row(sql::VERSION, [], |row| row.get(0))?;
+        if app == 0 && version == 0 && tx.query_row(sql::EMPTY, [], |row| row.get::<_, bool>(0))? {
+            tx.execute_batch(sql::INITIALIZE)?;
+        } else {
+            ensure!(app == 0x41505459, "所选文件不是 Apitty 数据库");
+            ensure!(version == 1, "不支持的 Apitty 数据库版本：{version}");
+        }
+        tx.commit()?;
+        Ok(store)
+    }
+
+    fn connect(&self, extra: OpenFlags) -> Result<Connection> {
+        let db = Connection::open_with_flags(&self.0, OpenFlags::SQLITE_OPEN_READ_WRITE | extra)?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        Ok(db)
+    }
+
+    fn db(&self) -> Result<Connection> {
+        self.connect(OpenFlags::empty())
+    }
+
+    pub fn save_request(&self, id: Option<i64>, request: &Request) -> Result<SavedRequest> {
+        let db = self.db()?;
+        let json = serde_json::to_string(request)?;
+        let Request {
+            name,
+            collection,
+            method,
+            url,
+            ..
+        } = request;
+        let id = if let Some(id) = id {
+            let rows = db.execute(
+                sql::UPDATE_REQUEST,
+                params![name, collection, method, url, json, id],
+            )?;
+            ensure!(rows == 1, "请求 {id} 不存在");
+            id
+        } else {
+            db.execute(
+                sql::INSERT_REQUEST,
+                params![name, collection, method, url, json],
+            )?;
+            db.last_insert_rowid()
+        };
+        Ok(SavedRequest {
+            id,
+            request: request.clone(),
+        })
+    }
+
+    pub fn get_request(&self, id: i64) -> Result<SavedRequest> {
+        let db = self.db()?;
+        let mut stmt = db.prepare(sql::GET_REQUEST)?;
+        Self::read_request(&mut stmt, id)
+    }
+
+    pub fn get_requests(&self, ids: &[i64]) -> Result<Vec<SavedRequest>> {
+        // One consistent snapshot, preserving order and duplicate IDs without
+        // sorting potentially large bodies or generating a variable IN list.
+        let mut db = self.db()?;
+        let tx = db.transaction()?;
+        let requests = {
+            let mut stmt = tx.prepare(sql::GET_REQUEST)?;
+            ids.iter()
+                .map(|&id| Self::read_request(&mut stmt, id))
+                .collect::<Result<Vec<_>>>()?
+        };
+        tx.commit()?;
+        Ok(requests)
+    }
+
+    fn read_request(stmt: &mut Statement<'_>, id: i64) -> Result<SavedRequest> {
+        let mut rows = stmt.query([id])?;
+        let row = rows.next()?.with_context(|| format!("请求 {id} 不存在"))?;
+        Ok(SavedRequest {
+            id,
+            request: serde_json::from_str(row.get_ref(0)?.as_str()?)?,
+        })
+    }
+
+    pub fn collection(&self, name: &str) -> Result<Vec<SavedRequest>> {
+        let db = self.db()?;
+        let mut stmt = db.prepare(sql::COLLECTION)?;
+        stmt.query_and_then([name], |row| {
+            Ok(SavedRequest {
+                id: row.get(0)?,
+                request: serde_json::from_str(row.get_ref(1)?.as_str()?)?,
+            })
+        })?
+        .collect()
+    }
+
+    pub fn list_requests_page(
+        &self,
+        limit: usize,
+        before: Option<i64>,
+    ) -> Result<Vec<RequestSummary>> {
+        let db = self.db()?;
+        let mut stmt = db.prepare(sql::REQUESTS)?;
+        let rows = stmt.query_map(params![max_id_before(before), limit], |row| {
+            Ok(RequestSummary {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                collection: row.get(2)?,
+                method: row.get(3)?,
+                url: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn delete_request(&self, id: i64) -> Result<()> {
+        ensure!(
+            self.db()?.execute(sql::DELETE_REQUEST, [id])? == 1,
+            "请求 {id} 不存在"
+        );
+        Ok(())
+    }
+
+    pub fn save_env(&self, env: &Environment) -> Result<Environment> {
+        self.db()?.execute(
+            sql::SAVE_ENV,
+            params![env.name, serde_json::to_string(&env.variables)?],
+        )?;
+        Ok(env.clone())
+    }
+
+    pub fn list_envs_page(&self, limit: usize, after: Option<&str>) -> Result<Vec<Environment>> {
+        let db = self.db()?;
+        let mut stmt = db.prepare(sql::ENVS)?;
+        stmt.query_and_then(params![after.unwrap_or_default(), limit], Self::read_env)?
+            .collect()
+    }
+
+    pub fn get_env(&self, name: &str) -> Result<Environment> {
+        let db = self.db()?;
+        let mut stmt = db.prepare(sql::GET_ENV)?;
+        let mut rows = stmt.query([name])?;
+        Self::read_env(rows.next()?.context("环境不存在")?)
+    }
+
+    fn read_env(row: &Row<'_>) -> Result<Environment> {
+        Ok(Environment {
+            name: row.get(0)?,
+            variables: serde_json::from_str(row.get_ref(1)?.as_str()?)?,
+        })
+    }
+
+    pub fn delete_env(&self, name: &str) -> Result<()> {
+        ensure!(
+            self.db()?.execute(sql::DELETE_ENV, [name])? == 1,
+            "环境不存在"
+        );
+        Ok(())
+    }
+
+    pub fn record(&self, run: &Run) -> Result<i64> {
+        // Serialize before acquiring the writer lock. The insert and eviction
+        // commit together, so readers never see a partially updated history.
+        let request = serde_json::to_string(&run.request)?;
+        let sent = serde_json::to_string(&run.sent)?;
+        let response = serde_json::to_string(&run.response)?;
+        let mut db = self.db()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            sql::INSERT_RUN,
+            params![
+                run.request_id,
+                run.timestamp,
+                run.environment,
+                run.request.name,
+                run.request.method,
+                run.request.url,
+                run.response.status,
+                run.response.passed,
+                run.response.elapsed_ms,
+                request,
+                sent,
+                response,
+            ],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.execute(sql::TRIM_RUNS, [HISTORY_CAP])?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    pub fn get_run(&self, id: i64) -> Result<Run> {
+        let db = self.db()?;
+        let mut stmt = db.prepare(sql::GET_RUN)?;
+        let mut rows = stmt.query([id])?;
+        let row = rows
+            .next()?
+            .with_context(|| format!("历史记录 {id} 不存在"))?;
+        Ok(Run {
+            id,
+            request_id: row.get(0)?,
+            timestamp: row.get(1)?,
+            environment: row.get(2)?,
+            request: serde_json::from_str(row.get_ref(3)?.as_str()?)?,
+            sent: serde_json::from_str(row.get_ref(4)?.as_str()?)?,
+            response: serde_json::from_str(row.get_ref(5)?.as_str()?)?,
+        })
+    }
+
+    pub fn history(&self, limit: usize, before: Option<i64>) -> Result<Vec<RunSummary>> {
+        let db = self.db()?;
+        let mut stmt = db.prepare(sql::HISTORY)?;
+        let max_id = max_id_before(before);
+        let rows = stmt.query_map(params![max_id, limit.min(HISTORY_CAP)], |row| {
+            Ok(RunSummary {
+                id: row.get(0)?,
+                request_id: row.get(1)?,
+                timestamp: row.get(2)?,
+                name: row.get(3)?,
+                method: row.get(4)?,
+                url: row.get(5)?,
+                status: row.get(6)?,
+                passed: row.get(7)?,
+                elapsed_ms: row.get(8)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn clear_history(&self) -> Result<usize> {
+        Ok(self.db()?.execute(sql::CLEAR_HISTORY, [])?)
+    }
+}

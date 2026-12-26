@@ -1,0 +1,9 @@
+/target/
+*.sqlite*
+*.db
+*.db-*
+.env*
+/.idea/
+/.vscode/
+/.serena/
+*.exe.WebView2/

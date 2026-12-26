@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apitty-token" content="__APITTY_TOKEN__">
+  <title>Apitty · API 工作台</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7 5l9 5"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6m12-4a9 9 0 0 0-17-2m-1 6a9 9 0 0 0 17 2"/></symbol>
+    <symbol id="add" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="m21 3-7 18-4-7-7-4zM10 14 21 3"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM7 3v6h9V3M7 21v-7h10v7"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+    <symbol id="run" viewBox="0 0 24 24"><path d="M3 5h17M3 12h6M3 19h6m4-9v11l9-5.5Z"/></symbol>
+    <symbol id="plug" viewBox="0 0 24 24"><path d="m15 8 5-5m-1 9 4-4M9 5l12 12M6 14l5-5 6 6-5 5H9l-4-4zM7 18l-5 5"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  </svg>
+
+  <header>
+    <img src="/logo.svg" alt="" width="29" height="29"><strong class="brand">Apitty</strong>
+    <button id="toggle-side" class="icon" title="显示或隐藏侧栏" aria-label="显示或隐藏侧栏"><svg><use href="#panel"/></svg></button>
+    <span class="workspace-label">本地工作区</span>
+    <div class="spacer"></div>
+    <div class="env-select">
+      <svg><use href="#globe"/></svg>
+      <select id="environment" aria-label="当前环境"><option value="">无环境</option></select>
+      <button id="open-env" class="icon" title="环境与临时变量" aria-label="环境与临时变量"><svg><use href="#sliders"/></svg></button>
+    </div>
+    <button id="open-batch" aria-label="批量测试" title="批量测试"><svg><use href="#run"/></svg><span>批量测试</span></button>
+    <button id="open-mcp" aria-label="连接 MCP" title="连接 MCP"><svg><use href="#plug"/></svg>MCP</button>
+    <button id="theme" class="icon" aria-label="切换主题" title="切换主题"><svg><use href="#moon"/></svg></button>
+  </header>
+  <div class="workspace">
+    <button id="scrim" aria-label="关闭侧栏"></button>
+    <aside>
+      <nav class="switch" aria-label="工作区">
+        <button id="collection-tab" aria-pressed="true"><svg><use href="#box"/></svg>请求集</button>
+        <button id="history-tab" aria-pressed="false"><svg><use href="#clock"/></svg>历史记录</button>
+      </nav>
+      <div class="row">
+        <label class="search"><svg><use href="#search"/></svg><input id="search-input" type="search" placeholder="搜索请求" aria-label="搜索请求"></label>
+        <button class="icon" id="refresh-list" title="同步本地数据" aria-label="同步本地数据"><svg><use href="#refresh"/></svg></button>
+      </div>
+      <div id="sidebar-list"></div>
+      <button id="new-side" class="border"><svg><use href="#add"/></svg>新建请求</button>
+      <button id="clear-history" class="border" hidden><svg><use href="#trash"/></svg>清空历史记录</button>
+    </aside>
+    <main>
+      <div id="tabs-bar">
+        <nav id="tabs" aria-label="打开的请求"></nav>
+        <button class="icon" id="new" title="新建请求" aria-label="新建请求"><svg><use href="#add"/></svg></button>
+      </div>
+      <section id="editor" aria-label="请求编辑器">
+        <div class="row title-row">
+          <svg><use href="#folder"/></svg>
+          <input id="collection" list="collection-names" placeholder="默认分组" maxlength="100" aria-label="分组">
+          <datalist id="collection-names"></datalist>
+          <span class="slash">/</span>
+          <input id="name" maxlength="100" placeholder="未命名请求" aria-label="请求名称">
+          <button class="icon" id="duplicate" title="复制为新请求" aria-label="复制为新请求"><svg><use href="#copy"/></svg></button>
+          <button class="icon danger" id="delete" title="删除请求" aria-label="删除请求" hidden><svg><use href="#trash"/></svg></button>
+          <button class="border" id="save-request" title="保存请求 (Ctrl+S)"><svg><use href="#save"/></svg>保存</button>
+        </div>
+        <div class="row address">
+          <div class="request-line">
+            <select id="method" aria-label="请求方法">
+              <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
+              <option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
+            </select>
+            <input id="url" aria-label="请求 URL" spellcheck="false" autocomplete="off" placeholder="输入请求 URL，或使用 {{base_url}}/path">
+          </div>
+          <button id="send-request" class="primary" title="发送请求 (Ctrl+Enter)"><svg><use href="#send"/></svg><span>发送</span></button>
+        </div>
+        <nav class="nav" id="edit-nav" aria-label="请求选项">
+          <button data-edit="query" aria-pressed="true">参数<span></span></button>
+          <button data-edit="headers">请求头<span></span></button>
+          <button data-edit="body">请求体<span></span></button>
+          <button data-edit="expect">断言<span></span></button>
+          <button data-edit="settings">设置</button>
+        </nav>
+        <div id="edit-content">
+          <div id="query"></div>
+          <div id="headers" hidden>
+            <div id="header-rows"></div>
+            <p>密钥请使用占位符，如 Bearer {{token}}，实际值在「环境与临时变量」里填写。</p>
+          </div>
+          <div id="body" hidden>
+            <div class="row">
+              <select id="body-type" aria-label="请求体格式">
+                <option value="json">JSON</option><option value="text">纯文本</option>
+                <option value="form">x-www-form-urlencoded</option>
+              </select>
+              <button id="format" class="subtle">格式化 JSON</button>
+            </div>
+            <textarea id="body-input" aria-label="请求体" spellcheck="false" autocomplete="off"></textarea>
+          </div>
+          <div id="expect" hidden>
+            <div class="row fields">
+              <label>状态码<input id="status" type="number" min="100" max="599" placeholder="默认 2xx"></label>
+              <label>最大耗时 (ms)<input id="max-ms" type="number" min="1" placeholder="不限"></label>
+              <label>响应体包含<input id="contains" placeholder="区分大小写"></label>
+            </div>
+            <div id="expect-rows"></div>
+            <p>用 JSON Pointer 指定字段，如 /data/0/id。期望值可为数字、布尔值、对象或带双引号的字符串。</p>
+          </div>
+          <div id="settings" hidden>
+            <label>请求超时 (ms) <input id="timeout" type="number" min="1" max="120000" required></label>
+            <p>范围为 1 至 120000 毫秒，默认 15000 毫秒。</p>
+          </div>
+        </div>
+      </section>
+      <section id="output" aria-label="响应结果">
+        <div id="output-head" class="row">
+          <strong>响应</strong>
+          <div id="summary" class="row" role="status"></div>
+          <div class="spacer"></div>
+          <button id="copy-result" class="icon" aria-label="复制当前内容" title="复制当前内容" hidden><svg><use href="#copy"/></svg></button>
+          <button id="expand-result" class="icon" aria-label="展开或还原响应" title="展开或还原响应"><svg><use href="#expand"/></svg></button>
+        </div>
+        <nav class="nav" id="result-nav" aria-label="响应视图" hidden>
+          <button data-view="pretty" aria-pressed="true">响应体</button>
+          <button data-view="raw">原文</button>
+          <button data-view="headers">响应头</button>
+          <button data-view="checks">断言</button>
+          <button data-view="request">请求快照</button>
+        </nav>
+        <div id="empty-result">
+          <svg class="flight" viewBox="0 0 152 74" aria-hidden="true">
+            <path d="M10 55c15 16 65 10 55-13S32 50 58 54c14 2 24-7 31-16" stroke-dasharray="3 5"/>
+            <path d="m71 26 56-18-21 52-10-20z" class="wing"/>
+            <path d="m96 40 31-32-39 27-3 14 11-9" class="fold"/>
+            <path d="M40 17v8m-4-4h8m90 25v6m-3-3h6"/>
+            <circle cx="65" cy="8" r="2"/><circle cx="23" cy="40" r="2"/>
+          </svg>
+          <strong>发送请求，查看响应</strong>
+          <p>按 <kbd>Ctrl</kbd> + <kbd>Enter</kbd> 发送，或<button id="try-sample" class="link">试用本地示例</button></p>
+        </div>
+        <div id="result" hidden></div>
+      </section>
+    </main>
+  </div>
+  <footer>
+    <span id="local-status"></span>
+    <span id="data-count"></span>
+    <div class="spacer"></div>
+    <span id="run-note"></span>
+    <span id="version"></span>
+  </footer>
+
+  <dialog id="env-dialog">
+    <div class="row"><h2>环境与临时变量</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <div class="dialog-content">
+      <label>切换或新建环境<select id="edit-env"></select></label>
+      <label>环境名称<input id="env-name" maxlength="100" placeholder="如 本地开发"></label>
+      <div id="env-rows"></div>
+      <p>环境变量可在请求中用 {{base_url}} 引用，明文保存在本机。密钥请填在下方。</p>
+      <div class="row">
+        <button id="delete-env" class="danger">删除环境</button><div class="spacer"></div>
+        <button id="save-env" class="border">保存并使用环境</button>
+      </div>
+      <hr>
+      <h3>临时变量</h3>
+      <p>覆盖同名环境变量，切换环境或关闭页面后清除。密钥请用 token、password 或 api_key 命名以便脱敏；普通参数会保留在历史中。</p>
+      <div id="temp-rows"></div>
+    </div>
+    <div class="actions"><button id="reset-vars">清除临时变量</button><button id="apply-vars" class="primary">应用临时变量</button></div>
+  </dialog>
+  <dialog id="batch-dialog">
+    <div class="row"><h2>批量测试</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <div class="dialog-content">
+      <p id="batch-desc"></p>
+      <div class="row batch-options">
+        <label><input type="checkbox" id="select-all">全选</label>
+        <label><input type="checkbox" id="stop-early">失败时停止</label>
+      </div>
+      <div id="batch-list"></div>
+    </div>
+    <div class="actions"><span id="batch-note" role="status"></span><div class="spacer"></div><button class="primary" id="run-batch"><svg><use href="#run"/></svg>开始测试</button></div>
+  </dialog>
+  <dialog id="mcp-dialog">
+    <div class="row"><h2>通过 MCP 连接 Apitty</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <div class="dialog-content">
+      <p>在支持标准输入输出（stdio）的客户端中添加本机服务。MCP 和工作台共用本地数据，使用 MCP 时无需打开工作台。</p>
+      <div class="row"><h3>Codex CLI · PowerShell</h3><button class="link" id="copy-cli"><svg><use href="#copy"/></svg>复制命令</button></div>
+      <pre id="cli-command"></pre>
+      <div class="row"><h3>JSON 配置</h3><button class="link" id="copy-mcp"><svg><use href="#copy"/></svg>复制配置</button></div>
+      <pre id="config"></pre>
+      <h3>连接后，试着告诉模型</h3>
+      <p class="prompt">用 Apitty 列出我的请求集，让我选择要测的接口。执行批量测试，逐条报告状态码、耗时和失败原因。</p>
+      <p>只连接受信任的客户端。模型可通过本机网络发送请求，并读写本地工作区。</p>
+    </div>
+  </dialog>
+  <dialog id="confirm-dialog">
+    <div class="dialog-content"><h2 id="question"></h2><p id="explanation"></p></div>
+    <div class="actions"><button class="dismiss">取消</button><button id="confirm" class="primary">确认</button></div>
+  </dialog>
+  <div id="notice" role="alert" hidden></div>
+</body>
+</html>
