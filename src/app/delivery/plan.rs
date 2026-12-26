@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeSet;
 
 pub(super) struct Plan {
     pub view: Value,
@@ -521,14 +522,16 @@ pub(super) fn prepare(app: &App, a: &Value) -> Result<Plan> {
         !cases.is_empty() || !doc.is_null(),
         "需要计划、已保存的请求或契约"
     );
-    let failed: HashSet<String> = if scope == "failed" {
+    // Unselected failures appear in `uncovered`, part of the preview fingerprint.
+    // Their order must be identical when another process confirms the run.
+    let failed: BTreeSet<String> = if scope == "failed" {
         archive::rows(app, number(a, "baseline")?)?
             .into_iter()
             .filter(|c| c["status"] == "failed")
             .map(|c| text(&c, "id").to_owned())
             .collect()
     } else {
-        HashSet::new()
+        BTreeSet::new()
     };
     let changed = list(a, "changed");
     let catalog = if !changed.is_empty() && cases.iter().any(|c| c["kind"] == "security") {

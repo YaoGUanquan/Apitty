@@ -128,18 +128,30 @@ pub(super) fn lease(app: &App) -> Result<File> {
     Ok(f)
 }
 
-pub(super) fn load(app: &App, id: i64) -> Result<Value> {
-    let data = snapshot(app, id)?;
-    if data["state"] == "running"
+pub(super) fn load(app: &App, id: i64) -> Result<(Value, Vec<Value>)> {
+    // A manual review updates both tables atomically. Read both from the
+    // same snapshot so a report never pairs an old verdict with new evidence.
+    let mut db = app.store.db()?;
+    let tx = db.transaction()?;
+    let mut meta = read_meta(&tx, id)?;
+    let rows = read_rows(&tx, id)?;
+    tx.commit()?;
+    if meta["state"] == "running"
         && let Ok(_guard) = lease(app)
     {
-        return snapshot(app, id);
+        // A job may have finished just before the lock became available.
+        meta = read_meta(&db, id)?;
+        return Ok((meta, read_rows(&db, id)?));
     }
-    Ok(data)
+    Ok((meta, rows))
 }
 
 pub(super) fn snapshot(app: &App, id: i64) -> Result<Value> {
     let db = app.store.db()?;
+    read_meta(&db, id)
+}
+
+fn read_meta(db: &Connection, id: i64) -> Result<Value> {
     let (state, meta, execution, pinned, cancelled): (String, String, String, bool, bool) = db
         .query_row(
             "SELECT state,meta,execution,pinned,cancelled FROM deliveries WHERE id=?1",
@@ -158,12 +170,16 @@ pub(super) fn snapshot(app: &App, id: i64) -> Result<Value> {
 
 pub(super) fn rows(app: &App, id: i64) -> Result<Vec<Value>> {
     let db = app.store.db()?;
+    read_rows(&db, id)
+}
+
+fn read_rows(db: &Connection, id: i64) -> Result<Vec<Value>> {
     let mut st =
         db.prepare("SELECT data_json FROM evidence WHERE delivery_id=?1 ORDER BY ordinal")?;
     let mut rs = st.query([id])?;
     let mut out = vec![];
     while let Some(row) = rs.next()? {
-        out.push(serde_json::from_str(&row.get::<_, String>(0)?)?);
+        out.push(serde_json::from_str(row.get_ref(0)?.as_str()?)?);
     }
     Ok(out)
 }
@@ -246,6 +262,9 @@ pub(super) fn add(app: &App, id: i64, i: usize, row: &mut Value) -> Result<()> {
 
 pub(super) fn cancel(app: &App, a: &Value) -> Result<Value> {
     let id = id(app, a)?;
+    // Cancellation can be the first call after a crash. An idle workspace
+    // marks abandoned runs interrupted before we try to signal a live one.
+    drop(lease(app));
     let active = app.store.db()?.execute(
         "UPDATE deliveries SET cancelled=1 WHERE id=?1 AND state='running'",
         [id],
@@ -310,7 +329,7 @@ pub(super) fn review(app: &App, a: &Value) -> Result<Value> {
     let _guard = lease(app)?;
     let id = id(app, a)?;
     let key = required(a, "case_id")?;
-    let mut meta = load(app, id)?;
+    let (mut meta, mut rows) = load(app, id)?;
     ensure!(
         matches!(
             text(&meta, "state"),
@@ -318,7 +337,6 @@ pub(super) fn review(app: &App, a: &Value) -> Result<Value> {
         ),
         "此批次不可修改"
     );
-    let mut rows = rows(app, id)?;
     let row = rows
         .iter_mut()
         .find(|r| r["id"] == key)

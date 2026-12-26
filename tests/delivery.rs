@@ -193,6 +193,22 @@ fn comparison_uses_case_ids_and_never_counts_relaxed_checks_as_fixes() {
         [7, 7, 0, 7, 7],
     );
     assert_eq!(baseline["counts"]["failed"], 4);
+    // A subset can leave several failures uncovered. The workbench and
+    // independent MCP process must agree on their order and confirmation.
+    let mut selected = json!({"execution":"subset","environment":"qa","build":"v2",
+        "scope":"failed","baseline":baseline["report_id"],"include":["fixed"],"wait":true});
+    let preview = web.call("qa_preview", selected.clone());
+    assert_eq!(preview["uncovered"], json!(["omitted", "relaxed", "still"]));
+    selected["confirm"] = preview["confirm"].clone();
+    let subset = thread::scope(|scope| {
+        let task = scope.spawn(|| tool(dir, "qa_run", selected));
+        reply(receive(&listener), 0);
+        task.join().unwrap()
+    });
+    assert_eq!(subset["completed"], 1);
+    assert_eq!(subset["results"][0]["id"], "fixed");
+    assert_eq!(subset["state"], "incomplete");
+    assert_eq!(subset["uncovered"], preview["uncovered"]);
     let mut relaxed = case("relaxed");
     relaxed["expect"] = json!({"status":200});
     let second = json!({"plan":"compare","base_version":1,"cases":[
@@ -619,8 +635,11 @@ fn cancellation_and_interruption_never_repeat_inflight_requests() {
     drop(web);
     drop(connection);
     let reopened = Web::start(dir);
+    let abandoned = reopened.call("qa_cancel", json!({"execution":"crash"}));
+    assert_eq!(abandoned["stop_requested"], false);
     let restored = reopened.call("qa_report", json!({"execution":"crash"}));
     assert_eq!(restored["state"], "interrupted", "{restored}");
+    assert_eq!(restored["cancel_requested"], false);
     assert_eq!(restored["passed"], false);
     assert_eq!(restored["counts"]["unexecuted"], 2);
     let missing = reopened.call(

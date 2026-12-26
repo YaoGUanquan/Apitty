@@ -171,11 +171,10 @@ fn compare_rows(prior: &[Value], rows: &[Value], same_env: bool, rules: bool) ->
 }
 
 fn diff(app: &App, m: &Value, rows: &[Value], baseline: i64) -> Result<Value> {
-    let old = archive::load(app, baseline)?;
+    let (old, prior) = archive::load(app, baseline)?;
     if old["state"] == "expired" {
         return Ok(json!({"baseline":baseline,"expired":true}));
     }
-    let prior = archive::rows(app, baseline)?;
     let changes = compare_rows(&prior, rows, m["environment"] == old["environment"], false);
     let scope_changed = m["scope"] != old["scope"]
         || changes
@@ -235,8 +234,7 @@ fn summary(app: &App, m: &Value, rows: &[Value], baseline: Option<i64>) -> Resul
 
 pub(super) fn view(app: &App, a: &Value) -> Result<Value> {
     let id = archive::id(app, a)?;
-    let m = archive::load(app, id)?;
-    let mut rows = archive::rows(app, id)?;
+    let (m, mut rows) = archive::load(app, id)?;
     archive::mark_history(app, &mut rows)?;
     let mut data = summary(app, &m, &rows, a["baseline"].as_i64())?;
     if text(a, "status") == "unexecuted" {
@@ -528,13 +526,12 @@ fn publish_files(
 pub(super) fn export(app: &App, a: &Value) -> Result<Value> {
     let _guard = archive::lease(app)?;
     let id = number(a, "report_id")?;
-    let mut m = archive::load(app, id)?;
+    let (mut m, rows) = archive::load(app, id)?;
     ensure!(
         !matches!(text(&m, "state"), "running" | "expired"),
         "执行未结束或证据已过期"
     );
     let paths = outputs::preview(app)?;
-    let rows = archive::rows(app, id)?;
     let evidence = list(a, "formats").iter().any(|f| f == "evidence");
     let data = shared(app, &m, &rows)?;
     let confirm = fingerprint(&(id, &paths, &a["formats"], &data));

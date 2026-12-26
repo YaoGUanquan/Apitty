@@ -18,12 +18,20 @@ window.delivery = (() => {
   document.body.append(dialog);
   const views = new Map(),
     editors = new Map();
-  let panel, active;
+  let panel, active, reportPoll, reportRevision = 0;
+  function stopReportPoll() {
+    clearTimeout(reportPoll);
+    ++reportRevision;
+  }
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) stopReportPoll();
+  });
   function fail(e) {
     error.hidden = false;
     error.textContent = e.message || String(e);
   }
   async function open(key) {
+    stopReportPoll();
     if (!dialog.open) dialog.showModal();
     active = key;
     error.hidden = true;
@@ -747,9 +755,20 @@ window.delivery = (() => {
     root.append(header, preview, box);
   }
   async function record(root, id, offset = 0, status = '', baseline) {
-    const d = await call('qa_report', { report_id: id, offset, status, baseline, limit: 15 });
-    if (!root.isConnected) return;
-    const rerender = () => record(root, id, offset, status, baseline);
+    if (!root.isConnected || !dialog.open || selectedReport !== id) return;
+    // Only the latest page or filter may redraw this report and schedule another poll.
+    stopReportPoll();
+    const revision = reportRevision;
+    const current = () => revision === reportRevision && dialog.open && root.isConnected;
+    let d;
+    try {
+      d = await call('qa_report', { report_id: id, offset, status, baseline, limit: 15 });
+    } catch (e) {
+      if (current()) throw e;
+      return;
+    }
+    if (!current()) return;
+    const rerender = () => current() && record(root, id, offset, status, baseline);
     const back = action('‹ 报告列表', () => {
       selectedReport = 0;
       return open('reports');
@@ -803,9 +822,7 @@ window.delivery = (() => {
           )
         )
       );
-      setTimeout(() => {
-        if (dialog.open && root.isConnected && selectedReport === id) perform(rerender);
-      }, 700);
+      reportPoll = setTimeout(() => perform(rerender), 700);
     } else {
       const compare = input(baseline || d.baseline, '报告编号', 'number');
       const controls = row(
