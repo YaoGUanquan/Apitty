@@ -1,6 +1,7 @@
 //! File-backed storage shared by the desktop, HTTP and stdio processes.
 //! Each operation borrows a connection, never a cached result or transaction.
 
+mod deletion;
 mod reports;
 mod revisions;
 mod sql;

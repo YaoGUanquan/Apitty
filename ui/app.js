@@ -6,7 +6,7 @@ const narrow = matchMedia('(max-width: 820px)');
 const token = document.querySelector('meta[name="apitty-token"]').content;
 const tabs = [];
 let current;
-let requests = [], historyRows = [], environments = [];
+let requests = [], historyRows = [], environments = [], sampleMethods = [];
 let showingHistory = false, moreHistory = false, temporary = {};
 let noticeTimer;
 
@@ -313,21 +313,22 @@ function selectTab(tab) {
   highlightSidebar();
 }
 
-function openTab({id, request, run, dirty = false, section = 'query'} = {}) {
+function openTab({id, request, run, sampleMethod, dirty = false, section = 'query'} = {}) {
   if (tabs.length >= 16) return notify('已打开 16 个请求，请先关闭不再使用的标签。');
   if (current && !current.id && !current.run && !current.dirty && !current.busy && !current.uploading && !current.error && (request || run)) {
     tabs.splice(tabs.indexOf(current), 1);
   }
-  const tab = {id, run, dirty, section, draft: draftOf(request), revision: 0, view: 'pretty'};
+  const tab = {id, run, sampleMethod, dirty, section, draft: draftOf(request), revision: 0, view: 'pretty'};
   tabs.push(tab);
   selectTab(tab);
   if (!request) $('url').focus();
 }
 
-async function closeTab(tab, discard = false) {
+async function closeTab(tab) {
   if (tab.busy || tab.saving || tab.uploading) return notify('请等待操作完成');
-  if (tab.dirty && !discard && !await confirmAction('关闭未保存的请求？', '此标签中的更改将丢失。')) return;
+  if (tab.dirty && !await confirmAction('关闭未保存的请求？', '此标签中的更改将丢失。')) return;
   const index = tabs.indexOf(tab);
+  if (index < 0) return;
   tabs.splice(index, 1);
   if (!tabs.length) {
     current = undefined;
@@ -352,12 +353,15 @@ async function openRun(id) {
   openTab({request: run.request, run});
 }
 
+const sampleNames = {GET: '查询参数', POST: '提交 JSON'};
 function sample(method) {
+  if (!sampleMethods.includes(method)) return;
   const post = method === 'POST';
   openTab({
+    sampleMethod: method,
     section: post ? 'body' : 'query',
     request: {
-      name: post ? '提交 JSON' : '查询参数', collection: '本地示例', method,
+      name: sampleNames[method], collection: '本地示例', method,
       url: location.origin + '/echo', query: post ? {} : {hello: 'Apitty'},
       body: post ? '{\n  "hello": "Apitty"\n}' : null, body_type: 'json',
       expect: {status: 200, json_equals: {[post ? '/body/hello' : '/query/hello']: 'Apitty'}}
@@ -366,7 +370,7 @@ function sample(method) {
 }
 
 $('new').onclick = $('new-side').onclick = () => openTab();
-$('try-sample').onclick = () => sample('GET');
+$('try-sample').onclick = () => sample(sampleMethods[0]);
 $('duplicate').onclick = () => {
   const draft = capture();
   if (tabs.length >= 16) return notify('请先关闭不再使用的标签。');
@@ -384,6 +388,7 @@ $('save-request').onclick = () => perform(async () => {
   try {
     const saved = await call('save_request', {request, id: tab.id});
     tab.id = saved.id;
+    tab.sampleMethod = undefined;
     if (revision === tab.revision) {
       tab.dirty = false;
       tab.draft = draftOf(saved.request);
@@ -391,7 +396,7 @@ $('save-request').onclick = () => perform(async () => {
     }
     renderTabs();
     notify(request.url === location.origin + '/echo'
-      ? '本地示例已保存。重启工作台后端口可能变化，请从左侧示例重新获取地址。'
+      ? '本地示例已保存。重启后端口可能变化，请检查 /echo 地址。'
       : '已保存到请求集');
     await refresh();
   } finally {
@@ -402,14 +407,7 @@ $('save-request').onclick = () => perform(async () => {
     }
   }
 });
-$('delete').onclick = () => perform(async () => {
-  const tab = current;
-  if (tab.busy || tab.saving || tab.uploading) return notify('请等待操作完成');
-  if (!await confirmAction('删除此请求？', `将从请求集中移除「${tabName(tab)}」并关闭该标签。`)) return;
-  await call('delete_request', {id: tab.id});
-  await closeTab(tab, true);
-  await refresh();
-});
+$('delete').onclick = () => perform(() => library.remove([current.id], `请求「${tabName(current)}」`, false), $('delete'));
 
 function setSidebar(visible) {
   document.body.classList.toggle('collapsed', !visible);
@@ -417,6 +415,7 @@ function setSidebar(visible) {
 }
 
 function selectSidebar(history) {
+  library.reset();
   showingHistory = history;
   if (!history) {
     historyRefreshId++;
@@ -426,9 +425,9 @@ function selectSidebar(history) {
   $('history-tab').setAttribute('aria-pressed', String(history));
   $('collection-tab').setAttribute('aria-pressed', String(!history));
   $('new-side').hidden = history;
-  $('clear-history').hidden = !history;
   $('search-input').value = '';
   $('search-input').placeholder = history ? '搜索已加载的历史' : '搜索请求';
+  $('search-input').setAttribute('aria-label', $('search-input').placeholder);
   if (!history || historyRows.length) renderSidebar();
   perform(history ? refreshHistory : refresh);
 }
@@ -448,7 +447,7 @@ function appendRequests(details, group) {
     item.append(methodLabel(row.method), element('span', 'item-label', row.name));
     sidebarItems.set(row.id, item);
     item.title = row.url;
-    details.append(item);
+    details.append(library.wrap(item, [row.id], `请求「${row.name}」`));
   }
 }
 
@@ -460,6 +459,8 @@ function renderSidebar() {
   const source = showingHistory ? historyRows : requests;
   const rows = search ? source.filter(matches) : source;
   const content = document.createDocumentFragment();
+  const examples = search || showingHistory ? [] : sampleMethods;
+  library.begin(rows, examples, search);
   if (showingHistory) {
     for (const row of rows) {
       const item = button('', 'item history-item', () => perform(() => openRun(row.id)));
@@ -470,7 +471,7 @@ function renderSidebar() {
       const detail = `${new Date(row.timestamp).toLocaleString()} · ${row.elapsed_ms} ms`;
       item.append(top, element('small', 'truncate', detail));
       item.title = `${row.url} · ${detail}`;
-      content.append(item);
+      content.append(library.wrap(item, [row.id], `历史记录 #${row.id}「${row.name || row.method}」`));
     }
     if (!rows.length) content.append(element('p', '', historyMessage || (search ? '没有匹配的记录' : '发送请求后，记录会显示在这里。')));
     if (moreHistory) {
@@ -502,12 +503,15 @@ function renderSidebar() {
         if (search || !details.isConnected) return;
         if (!details.open) return closedGroups.add(name);
         closedGroups.delete(name);
+        // Group actions always have all IDs, even before first expansion.
         if (details.childElementCount === 1) {
           appendRequests(details, group);
           highlightSidebar();
+          library.updateChecks();
         }
       };
-      content.append(details);
+      const label = search ? `分组「${name}」中的匹配请求` : `分组「${name}」`;
+      content.append(library.wrap(details, group.map(row => row.id), label, true));
     }
     if (!rows.length && search) content.append(element('p', '', '没有匹配的请求'));
     if (!requests.length && !search) {
@@ -515,19 +519,21 @@ function renderSidebar() {
       start.append(icon('folder'), element('strong', '', '暂无已保存的请求'), element('p', '', '保存请求后，按分组在这里管理。'));
       content.append(start);
     }
-    if (!search) {
+    if (examples.length) {
       const samples = element('div', 'sample-group');
-      samples.append(element('div', 'section-label', '本地示例'));
-      for (const [method, name] of [['GET', '查询参数'], ['POST', '提交 JSON']]) {
+      samples.append(library.wrap(element('div', 'section-label', '本地示例'), examples, '全部内置示例', true));
+      for (const method of examples) {
+        const name = sampleNames[method];
         const item = button('', 'item', () => sample(method));
         item.append(methodLabel(method), element('span', 'item-label', name));
-        samples.append(item);
+        samples.append(library.wrap(item, [method], `内置示例「${name}」`));
       }
       content.append(samples);
     }
   }
   list.replaceChildren(content);
   highlightSidebar();
+  library.updateChecks();
 }
 
 let refreshId = 0;
@@ -586,12 +592,14 @@ async function refresh() {
   const id = ++refreshId;
   const historyId = historyRefreshId;
   try {
-    const [saved, env] = await Promise.all([
-      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after')
+    const [saved, env, {samples}] = await Promise.all([
+      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after'), call('list_samples')
     ]);
     if (id !== refreshId) return;
     if (historyId === historyRefreshId) await refreshHistory();
     if (id !== refreshId) return;
+    sampleMethods = samples;
+    $('sample-hint').hidden = !samples.length;
     requests = saved;
     environments = env;
     const selected = $('environment').value;
@@ -620,23 +628,32 @@ $('collection-tab').onclick = () => selectSidebar(false);
 $('history-tab').onclick = () => selectSidebar(true);
 $('refresh-list').onclick = () => perform(async () => {
   await refresh();
+  const savedIds = new Set(requests.map(row => row.id));
+  let detached = false;
+  for (const open of tabs) {
+    if (open.id && !savedIds.has(open.id) && !open.saving) {
+      open.id = undefined;
+      open.dirty = true;
+      detached = true;
+    }
+  }
+  if (detached) {
+    $('delete').hidden = !current.id;
+    renderTabs();
+    notify('已删除的请求已转为草稿，当前内容仍可另存。');
+  }
   const tab = current;
   if (!tab.id || tab.dirty || tab.saving || tab.busy || tab.uploading) return;
-  if (requests.some(item => item.id === tab.id)) {
-    const saved = await call('get_request', {id: tab.id});
-    if (tab !== current || tab.dirty || tab.saving || tab.busy || tab.uploading) return;
-    tab.draft = draftOf(saved.request);
-  } else {
-    tab.id = undefined;
-    tab.dirty = true;
-    notify('此请求已从请求集删除，当前内容仍可另存。');
-  }
+  const saved = await call('get_request', {id: tab.id});
+  if (tab !== current || tab.id !== saved.id || tab.dirty || tab.saving || tab.busy || tab.uploading) return;
+  tab.draft = draftOf(saved.request);
   renderTabs();
   renderEditor();
 }, $('refresh-list'));
 $('clear-history').onclick = () => perform(async () => {
   if (!await confirmAction('清空全部历史记录？', '包含尚未加载的历史记录。此操作无法撤销。')) return;
   await call('clear_history');
+  library.apply({}, true);
   await refresh();
 });
 

@@ -166,6 +166,8 @@ fn router(state: Arc<Server>) -> Router {
                     concat!(
                         include_str!("../ui/app.js"),
                         "\n;",
+                        include_str!("../ui/library.js"),
+                        "\n;",
                         include_str!("../ui/base-url.js"),
                         "\n;",
                         include_str!("../ui/payload.js"),

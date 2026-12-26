@@ -68,6 +68,11 @@
       <div class="row">
         <label class="search"><svg><use href="#search"/></svg><input id="search-input" type="search" placeholder="搜索请求" aria-label="搜索请求"></label>
         <button class="icon" id="refresh-list" title="同步本地数据" aria-label="同步本地数据"><svg><use href="#refresh"/></svg></button>
+        <button class="link" id="manage-library" aria-pressed="false">批量删除</button>
+      </div>
+      <div class="row" id="library-actions" hidden>
+        <label class="row"><input type="checkbox" id="select-library"><span id="select-library-label"></span></label>
+        <button class="danger" id="delete-selected" disabled>删除所选</button>
       </div>
       <div id="sidebar-list"></div>
       <button id="open-import" class="border" title="导入 Apifox、Postman 或 OpenAPI"><svg><use href="#import"/></svg>导入接口</button>
@@ -187,7 +192,7 @@
             <circle cx="65" cy="8" r="2"/><circle cx="23" cy="40" r="2"/>
           </svg>
           <strong>发送请求，查看响应</strong>
-          <p>按 <kbd>Ctrl</kbd> + <kbd>Enter</kbd> 发送，或<button id="try-sample" class="link">试用本地示例</button></p>
+          <p>按 <kbd>Ctrl</kbd> + <kbd>Enter</kbd> 发送<span id="sample-hint" hidden>，或<button id="try-sample" class="link">试用本地示例</button></span></p>
         </div>
         <div id="result" hidden></div>
       </section>

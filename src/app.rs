@@ -267,6 +267,11 @@ impl App {
                 self.store.delete_request(parse::<Id>(args)?.id)?;
                 Ok(json!({"deleted":true}))
             }
+            "list_samples" => {
+                ensure!(args == json!({}), "列出本地示例不接受参数");
+                Ok(json!({"samples":self.store.list_samples()?}))
+            }
+            "delete_items" => Ok(json!({"deleted":self.store.delete_items(parse(args)?)?})),
             "save_environment" => {
                 let mut env: Environment = parse(args)?;
                 env.name = env.name.trim().to_owned();

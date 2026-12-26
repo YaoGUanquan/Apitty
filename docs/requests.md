@@ -9,7 +9,13 @@
 3. 将请求体中的 `hello` 值改成 `"Hello"`，保留原断言再发送。尽管 HTTP 状态仍为 `200`，字段断言会失败。打开响应区的 **断言** 查看差异。
 4. 还原请求体，按 `Ctrl+S` 保存。保存多个请求后，点 **批量测试** 勾选运行。批量测试读取已保存版本，修改后请先保存。
 
-多次启动工作台时，建议[固定端口](workspace.md#启动方式)，避免保存的 `/echo` 地址失效。
+如果已删除内置示例，可以用下方的[请求模板](#通过-mcp-保存和发送)重试。多次启动工作台时，建议[固定端口](workspace.md#启动方式)，避免保存的 `/echo` 地址失效。
+
+## 批量删除
+
+点击侧栏条目右侧的垃圾桶可单独删除。点 **批量删除**，勾选请求、分组、本地示例或历史记录，再点 **删除所选** 并确认。搜索时只选择匹配项；历史的全选只覆盖已加载的记录，**清空历史记录** 才会包含未加载的记录。
+
+删除请求会保留历史和未保存的编辑，引用这些请求的测试需要重新配置。内置示例与同名的已保存请求相互独立，删除内置示例后，重启同一工作区仍然生效。
 
 ## 环境与接口路径
 
@@ -82,6 +88,8 @@
 | `run_batch` | 三选一：有序 `ids`、内联 `requests`、按创建顺序执行的 `collection`。可设置 `stop_on_failure`，返回 `planned`、`total`、`passed`、`failed`、`skipped` 和每项摘要 `results` |
 | `save_request`、`get_request`、`delete_request` | 保存时不传 `id` 为新建，传入则替换指定请求。读取和删除使用 `id` |
 | `list_requests` | 返回不含正文的摘要，下一页使用 `before: next_before` |
+| `list_samples` | 返回当前工作区仍可用的内置示例方法，如 `{"samples":["GET","POST"]}` |
+| `delete_items` | 单删或批量删除，例如 `{"run_ids":[12]}`、`{"request_ids":[3,5],"collection":"订单"}`、`{"samples":["GET","POST"]}`。可组合三种数组；`collection` 只校验分组，不会扩大范围。整组删除需先从 `list_requests` 各页取齐该组 ID。重复或失效的条目会取消整批操作。返回 `deleted` 数量。 |
 | `save_environment`、`delete_environment` | 用 `name` 标识环境。保存时 `variables` 整体替换原值 |
 | `list_environments` | 下一页使用 `after: next_after` |
 | `list_history`、`get_run`、`clear_history` | 历史按新到旧排列，下一页用最后一个 `id` 作为 `before`。按运行 `id` 查看模板 `request`、脱敏后的参数 `sent` 和响应 `response`。清空操作删除全部历史 |

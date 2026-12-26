@@ -189,6 +189,24 @@ pub fn list() -> Value {
             &by_id,
         ),
         tool(
+            "list_samples",
+            "List remaining built-in local examples by method. Separate from saved requests.",
+            schema(json!({}), &[]),
+        ),
+        tool(
+            "delete_items",
+            "Permanently delete only selected saved requests, runs or built-in examples. Supply at least one item. To delete a collection, list all pages of requests and select its exact IDs. Missing or duplicate items cancel the whole operation.",
+            schema(
+                json!({
+                    "request_ids":{"type":"array","items":id,"uniqueItems":true},
+                    "collection":{"type":"string","description":"Optional guard: all supplied request_ids must still belong to this exact collection. Never selects extra requests."},
+                    "run_ids":{"type":"array","items":id,"uniqueItems":true},
+                    "samples":{"type":"array","items":{"type":"string","enum":["GET","POST"]},"uniqueItems":true}
+                }),
+                &[],
+            ),
+        ),
+        tool(
             "list_history",
             "List recent runs newest first. Use the last id as before for the next page.",
             schema(
