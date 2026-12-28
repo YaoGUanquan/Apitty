@@ -74,7 +74,12 @@ header { padding: 0 17px; border-bottom: 1px solid var(--line); gap: 8px }
 .env-select select { max-width: 180px; field-sizing: content; height: 30px; border: 0; padding: 0 3px }
 #open-env { border-left: 1px solid var(--line); border-radius: 0 6px 6px 0; width: 33px }
 #open-env.active { background: var(--active); color: var(--accent) }
-#open-mcp { gap: 6px; letter-spacing: .2px }
+#settings-dialog { width: min(360px, 96vw) }
+#settings-dialog .dialog-content { padding: 8px }
+#settings-dialog .dialog-content button { height: 42px; width: 100%; gap: 12px; justify-content: flex-start }
+#settings-dialog .dialog-content svg { color: var(--muted) }
+[popover] { position: fixed; margin: 0; padding: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--edge); border-radius: 9px; box-shadow: 0 10px 30px #1018202b }
+#run-note { text-overflow: ellipsis; overflow: hidden }
 footer { padding: 0 16px; gap: 18px; background: var(--surface); border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden }
 #local-status::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--accent); vertical-align: 1px }
 #local-status.fail::before { background: var(--red) }
@@ -104,6 +109,17 @@ aside { display: flex; flex-direction: column; gap: 12px; width: clamp(228px, 20
 .library-control { display: grid; place-items: center; width: 29px; height: 29px; flex: none; cursor: pointer }
 .library-control svg { width: 14px; height: 14px }
 button.library-control:hover, button.library-control:focus-visible { color: var(--red) }
+button.more-actions:hover, button.more-actions:focus-visible { color: var(--accent) }
+#library-menu { width: 184px; max-height: 95dvh; overflow: auto }
+#library-menu button { width: 100%; justify-content: flex-start; gap: 10px }
+#library-menu .danger { border-top: 1px solid var(--line); margin-top: 4px }
+#folder-dialog { width: min(410px, 96vw) }
+#folder-title { overflow-wrap: anywhere }
+#sidebar-list [draggable=true] { user-select: none }
+#sidebar-list [draggable=true]:active { cursor: grabbing }
+#sidebar-list [data-drop=before] { box-shadow: inset 0 2px var(--accent) }
+#sidebar-list [data-drop=after] { box-shadow: inset 0 -2px var(--accent) }
+#sidebar-list [data-drop=into] { color: var(--accent); background: var(--active); outline: 1px dashed var(--accent); outline-offset: -1px }
 @media (hover: hover) {
   button.library-control { opacity: .55 }
   .library-row:hover button.library-control, .library-group:hover > button.library-control,
@@ -260,11 +276,10 @@ dialog #notice { position: static; transform: none; width: auto; flex-shrink: 0;
 }
 @media (max-width: 550px) {
   body { grid-template-rows: 46px minmax(0, 1fr) 24px }
-  .brand, .title-row > svg, #open-mcp svg, #save-request svg, #send-request svg { display: none }
+  .brand, .title-row > svg, #save-request svg, #send-request svg { display: none }
   .env-select { padding-left: 4px; gap: 0 }
   .env-select select { max-width: 88px; padding: 0 }
   .env-select > svg { display: none }
-  #open-mcp { padding: 0 4px }
   #editor, #output { padding: 0 8px }
   .title-row { gap: 0; height: 47px }
   #name { font-size: 13px }

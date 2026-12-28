@@ -15,6 +15,13 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ};
 
+pub(super) struct Staged {
+    path: tempfile::TempPath,
+    // Deny writes until installation or cancellation. The pathname alone isn't trusted.
+    file: File,
+    id: (u32, u64),
+}
+
 fn verify_binary(file: &mut File, path: &Path, expected: &semver::Version) -> Result<()> {
     use std::{os::windows::ffi::OsStrExt, ptr};
     use windows_sys::Win32::Storage::FileSystem::{
@@ -155,17 +162,12 @@ impl Updater {
         Ok(())
     }
 
-    pub(super) fn download(&self, client: &Client, package: &Package) -> Result<()> {
+    pub(super) fn download(&self, client: &Client, package: &Package) -> Result<Staged> {
         let exe = std::env::current_exe()?;
-        self.stage_and_install(&exe, package, || request(client, package))
+        self.stage(&exe, package, || request(client, package))
     }
 
-    fn stage_and_install<R: Read>(
-        &self,
-        exe: &Path,
-        package: &Package,
-        source: impl FnOnce() -> Result<R>,
-    ) -> Result<()> {
+    fn lock_directory(&self, exe: &Path) -> Result<File> {
         let dir = exe.parent().context("找不到安装目录")?;
         let lock = OpenOptions::new()
             .read(true)
@@ -181,6 +183,17 @@ impl Updater {
             super::install::identity(&File::open(exe)?)? == original,
             "程序已被替换，请重启 Apitty"
         );
+        Ok(lock)
+    }
+
+    fn stage<R: Read>(
+        &self,
+        exe: &Path,
+        package: &Package,
+        source: impl FnOnce() -> Result<R>,
+    ) -> Result<Staged> {
+        let _lock = self.lock_directory(exe)?;
+        let dir = exe.parent().context("找不到安装目录")?;
         let mut staged = tempfile::Builder::new()
             .prefix(".apitty-")
             .suffix(".part")
@@ -206,9 +219,38 @@ impl Updater {
         );
         verify_hash(&mut file, package)?;
         verify_binary(&mut file, &path, &package.version)?;
+        Ok(Staged {
+            path,
+            file,
+            id: staged_id,
+        })
+    }
+
+    pub(super) fn publish(&self, exe: &Path, staged: &Staged) -> Result<()> {
+        let _lock = self.lock_directory(exe)?;
         let closing = self.closing.lock().unwrap_or_else(|e| e.into_inner());
         ensure!(!*closing, "窗口即将关闭，已取消更新");
-        super::install::replace(exe, &path, original, staged_id)
+        super::install::replace(exe, &staged.path, self.original.unwrap(), staged.id)
+    }
+}
+
+impl Staged {
+    pub(super) fn restart(&self, exe: &Path) -> Result<()> {
+        // Keep the installed image pinned against deletion through CreateProcess.
+        let installed = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(exe)?;
+        ensure!(
+            super::install::identity(&installed)? == super::install::identity(&self.file)?,
+            "安装文件已变更，未重启"
+        );
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+        std::process::Command::new(exe)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()?;
+        Ok(())
     }
 }
 
@@ -321,19 +363,22 @@ mod tests {
                 .map(|b| format!("{b:02x}"))
                 .collect(),
         };
-        let attempt = || updater.stage_and_install(&exe, &package, || Ok(bytes.as_slice()));
+        let attempt = || updater.stage(&exe, &package, || Ok(bytes.as_slice()));
         let lock = File::create(dir.path().join(".apitty-update.lock")).unwrap();
         lock.try_lock().unwrap();
         assert!(attempt().is_err());
         drop(lock);
-        assert!(
-            updater
-                .stage_and_install(&exe, &package, || Ok(&bytes[..10]))
-                .is_err()
-        );
+        assert!(updater.stage(&exe, &package, || Ok(&bytes[..10])).is_err());
         assert_eq!(std::fs::read(&exe).unwrap(), b"old");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
-        attempt().unwrap();
+        let cancelled = attempt().unwrap();
+        let path = cancelled.path.to_path_buf();
+        drop(cancelled);
+        assert!(!path.exists());
+        let staged = attempt().unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"old");
+        assert!(File::create(&staged.path).is_err());
+        updater.publish(&exe, &staged).unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), bytes);
         assert_eq!(std::fs::read(&marker).unwrap(), b"unchanged");
         assert!(attempt().is_err());

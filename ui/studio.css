@@ -3,7 +3,8 @@
 #open-ai[aria-pressed=true] { border-color: var(--accent) }
 #open-import { color: var(--muted); background: transparent; border-style: dashed }
 #open-import:hover { color: var(--accent); border-color: var(--accent) }
-#open-import + #new-side { margin-top: -5px }
+#new-actions { margin-top: -5px }
+#new-actions button { flex: 1; padding: 0 3px; gap: 4px; font-size: 12px }
 #test-dialog { width: min(750px, 96vw) }
 #test-profile { margin: 8px 0; display: block; width: 100% }
 #test-nav { flex: none; padding: 0 20px }
@@ -50,9 +51,14 @@
   #assistant { position: absolute; inset: 0 0 0 auto; z-index: 3; width: min(94vw,400px); box-shadow: -6px 0 18px #10182020 }
 }
 @media (max-width: 880px) {
-  header button:is(#open-batch,#open-tests,#open-traffic,#open-ai) { width: 30px; padding: 0 }
+  header button:is(#open-batch,#open-tests,#open-traffic,#open-ai,#open-settings) { width: 30px; padding: 0 }
   header button span { display: none }
   .env-select select { max-width: 110px }
+}
+@media (max-width: 420px) {
+  body > header > img, #run-note { display: none }
+  body > header #open-env { display: none }
+  body > header .env-select select { max-width: 76px }
 }
 @media (max-width: 550px) {
   header { overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 0 5px }

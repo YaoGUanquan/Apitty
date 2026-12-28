@@ -34,6 +34,7 @@ const library = (() => {
   }
 
   function begin(rows, samples, search) {
+    organizer.begin(!selecting && !showingHistory, !search);
     checks = [];
     manage.disabled = !selecting && !rows.length && !samples.length;
     manage.textContent = selecting ? '取消' : '批量删除';
@@ -51,10 +52,11 @@ const library = (() => {
     bind(all, ids.length ? ids : samples);
   }
 
-  function wrap(node, keys, label, group = false) {
+  function wrap(node, keys, label, group = false, entry) {
     const host = element('div', group ? 'library-group' : 'library-row');
     host.append(node);
     if (selecting) {
+      if (!keys.length) return host;
       const control = element('label', 'library-control');
       const box = element('input');
       box.type = 'checkbox';
@@ -63,6 +65,8 @@ const library = (() => {
       control.append(box);
       host.append(control);
       if (!group) node.onclick = () => box.click();
+    } else if (!showingHistory) {
+      organizer.bind(host, group ? node.querySelector('summary') || node : node, entry, keys, label);
     } else {
       const control = button(`删除${label}`, 'icon library-control',
         () => perform(() => remove(keys, label), control), 'trash');

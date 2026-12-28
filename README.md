@@ -101,7 +101,7 @@ cargo build --locked --release
 
 ## 接入 Codex
 
-将程序放在固定位置，打开工作台的 **MCP** 面板，复制注册命令到 PowerShell 执行一次。如果保留上述源码构建路径，也可以在项目根目录运行：
+将程序放在固定位置，打开工作台的 **设置 → 连接 MCP**，复制注册命令到 PowerShell 执行一次。v0.2.2 的 **MCP** 入口在顶栏。如果保留上述源码构建路径，也可以在项目根目录运行：
 
 ```powershell
 codex mcp add apitty -- (Resolve-Path .\target\release\apitty.exe).Path mcp

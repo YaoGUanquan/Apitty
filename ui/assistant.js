@@ -52,6 +52,11 @@
   }
   $('ai-dialog').onclose = () => { $('ai-key').value = ''; };
   $('ai-settings').onclick = $('ai-model').onclick = configure;
+  $('settings-ai').onclick = () => perform(async () => {
+    if (busy) throw new Error('请等待助手完成本次操作');
+    update(await call('assistant_config'));
+    configure();
+  }, $('settings-ai'));
   $('ai-save').onclick = () => perform(async () => {
     const data = await call('assistant_save', {endpoint:$('ai-endpoint').value,model:$('ai-name').value,
       api_key:$('ai-key').value,clear_key:$('ai-clear').checked,remember:$('ai-remember').checked});

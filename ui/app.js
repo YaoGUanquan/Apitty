@@ -380,6 +380,7 @@ $('duplicate').onclick = () => {
   renderTabs();
 };
 $('save-request').onclick = () => perform(async () => {
+  if (organizer.editing) throw new Error('正在整理请求集，请稍后保存');
   const request = requestOfEditor();
   const tab = current;
   const revision = tab.revision;
@@ -424,7 +425,7 @@ function selectSidebar(history) {
   }
   $('history-tab').setAttribute('aria-pressed', String(history));
   $('collection-tab').setAttribute('aria-pressed', String(!history));
-  $('new-side').hidden = history;
+  $('new-actions').hidden = history;
   $('search-input').value = '';
   $('search-input').placeholder = history ? '搜索已加载的历史' : '搜索请求';
   $('search-input').setAttribute('aria-label', $('search-input').placeholder);
@@ -447,7 +448,7 @@ function appendRequests(details, group) {
     item.append(methodLabel(row.method), element('span', 'item-label', row.name));
     sidebarItems.set(row.id, item);
     item.title = row.url;
-    details.append(library.wrap(item, [row.id], `请求「${row.name}」`));
+    details.append(library.wrap(item, [row.id], `请求「${row.name}」`, false, row));
   }
 }
 
@@ -487,7 +488,7 @@ function renderSidebar() {
     }
     $('clear-history').disabled = !historyRows.length;
   } else {
-    const groups = new Map();
+    const groups = new Map(search ? [] : organizer.folders.map(name => [name, []]));
     for (const row of rows) {
       if (!groups.has(row.collection)) groups.set(row.collection, []);
       groups.get(row.collection).push(row);
@@ -511,12 +512,12 @@ function renderSidebar() {
         }
       };
       const label = search ? `分组「${name}」中的匹配请求` : `分组「${name}」`;
-      content.append(library.wrap(details, group.map(row => row.id), label, true));
+      content.append(library.wrap(details, group.map(row => row.id), label, true, {collection:name}));
     }
     if (!rows.length && search) content.append(element('p', '', '没有匹配的请求'));
-    if (!requests.length && !search) {
+    if (!groups.size && !search) {
       const start = element('div', 'start');
-      start.append(icon('folder'), element('strong', '', '暂无已保存的请求'), element('p', '', '保存请求后，按分组在这里管理。'));
+      start.append(icon('folder'), element('strong', '', '暂无已保存的接口'), element('p', '', '右键新建接口或文件夹，拖动调整顺序。'));
       content.append(start);
     }
     if (examples.length) {
@@ -536,7 +537,7 @@ function renderSidebar() {
   library.updateChecks();
 }
 
-let refreshId = 0;
+let refreshId = 0, environmentLoaded = false;
 let historyRefreshId = 0;
 let historyMessage = '';
 
@@ -592,22 +593,23 @@ async function refresh() {
   const id = ++refreshId;
   const historyId = historyRefreshId;
   try {
-    const [saved, env, {samples}] = await Promise.all([
-      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after'), call('list_samples')
+    const [saved, env, {samples}, layout] = await Promise.all([
+      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after'), call('list_samples'), call('library_layout')
     ]);
     if (id !== refreshId) return;
     if (historyId === historyRefreshId) await refreshHistory();
     if (id !== refreshId) return;
     sampleMethods = samples;
     $('sample-hint').hidden = !samples.length;
-    requests = saved;
+    requests = organizer.arrange(saved, layout);
     environments = env;
-    const selected = $('environment').value;
+    const selected = environmentLoaded ? $('environment').value : '本地环境';
+    environmentLoaded = true;
     $('environment').replaceChildren(new Option('无环境', ''), ...environments.map(e => new Option(e.name, e.name)));
     if (environments.some(e => e.name === selected)) $('environment').value = selected;
     else if (selected) setTemporary({});
     requestAddress.refresh();
-    const collections = new Set(requests.map(r => r.collection));
+    const collections = new Set(organizer.folders);
     $('collection-names').replaceChildren(...Array.from(collections, name => new Option(name, name)));
     $('data-count').textContent = `${collections.size} 个分组 · ${requests.length} 个请求`;
     $('local-status').className = '';
@@ -810,10 +812,20 @@ function showEnvironment() {
 
 $('environment').onchange = () => setTemporary({});
 $('edit-env').onchange = showEnvironment;
+$('env-new').onclick = () => {
+  $('edit-env').value = '';
+  showEnvironment();
+  $('env-name').focus();
+};
+$('env-local').onclick = () => {
+  $('env-base-url').value = 'http://127.0.0.1:8080';
+  $('env-base-url').focus();
+};
 $('open-env').onclick = () => {
   $('edit-env').replaceChildren(new Option('新建环境', ''), ...environments.map(e => new Option(e.name, e.name)));
   $('edit-env').value = $('environment').value;
   showEnvironment();
+  $('temporary-section').open = Object.keys(temporary).length > 0;
   createPairs('temp-rows', Object.entries(temporary), '变量名', '临时值', '添加临时变量', {masked: true});
   $('env-dialog').showModal();
 };
@@ -932,8 +944,7 @@ $('run-batch').onclick = () => perform(async () => {
 
 function useTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  $('theme').replaceChildren(icon(dark ? 'sun' : 'moon'));
-  $('theme').title = dark ? '切换到浅色' : '切换到深色';
+  $('theme').replaceChildren(icon(dark ? 'sun' : 'moon'), dark ? '切换到浅色主题' : '切换到深色主题');
 }
 $('theme').onclick = () => {
   useTheme(document.documentElement.dataset.theme !== 'dark');
@@ -956,12 +967,19 @@ document.onkeydown = event => {
     $(action).click();
   }
 };
+function pendingWork() {
+  return tabs.some(tab => tab.dirty || tab.busy || tab.saving || tab.uploading) || $('run-batch').classList.contains('busy');
+}
 window.onbeforeunload = event => {
-  if (tabs.some(tab => tab.dirty || tab.busy || tab.saving || tab.uploading) || $('run-batch').classList.contains('busy')) {
+  if (pendingWork()) {
     event.preventDefault();
     event.returnValue = true;
   }
 };
+$('open-settings').onclick = () => $('settings-dialog').showModal();
+$('settings-env').onclick = () => $('open-env').click();
+$('settings-storage').onclick = () => $('open-storage').click();
+$('settings-update').onclick = () => $('open-update').click();
 $('open-mcp').onclick = () => perform(async () => {
   const {command, args} = await call('info');
   const path = command.replace(/['‘’‚‛]/g, '$&$&');

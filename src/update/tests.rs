@@ -15,12 +15,15 @@ fn release(tag: &str) -> Release {
 fn rejects_unchecked_stale_and_concurrent_installs_without_network_io() {
     let updater = Updater::new(true);
     let requested = json!({"version":"100.0.0"});
+    assert!(updater.prepare(requested.clone()).is_err());
     assert!(updater.install(requested.clone()).is_err());
     let mut last = updater.last.lock().unwrap();
     *last = Some(evaluate(Some(release("v100.0.0")), true).unwrap());
     assert!(updater.install(requested).is_err());
     assert_eq!(updater.progress()["total"], 0);
     drop(last);
+    assert!(updater.install(json!({"version":"100.0.0"})).is_err());
+    assert!(updater.prepare(json!({"version":"1.0.0"})).is_err());
     assert!(updater.install(json!({"version":"1.0.0"})).is_err());
     assert!(
         updater
@@ -28,6 +31,8 @@ fn rejects_unchecked_stale_and_concurrent_installs_without_network_io() {
             .is_err()
     );
     assert_eq!(updater.check(json!({})).unwrap()["latest"], "100.0.0");
+    updater.discard(&json!("100.0.0"));
+    assert!(updater.last.lock().unwrap().is_none());
 }
 
 #[test]

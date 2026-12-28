@@ -83,6 +83,7 @@ fn window(url: String, data: PathBuf, updater: Arc<Updater>) -> Result<()> {
         }
     }
     let event_loop = EventLoop::new();
+    let proxy = event_loop.create_proxy();
     let icon = Icon::from_resource(1, None).ok();
     let window = WindowBuilder::new()
         .with_title("Apitty · API 工作台")
@@ -95,6 +96,11 @@ fn window(url: String, data: PathBuf, updater: Arc<Updater>) -> Result<()> {
     let view = wry::WebViewBuilder::new_with_web_context(&mut context)
         .with_additional_browser_args("--disable-gpu")
         .with_url(&url)
+        .with_ipc_handler(move |message| {
+            if message.body() == "finish-update" {
+                let _ = proxy.send_event(());
+            }
+        })
         .with_navigation_handler(move |location| location == url)
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
         .with_devtools(false)
@@ -102,7 +108,9 @@ fn window(url: String, data: PathBuf, updater: Arc<Updater>) -> Result<()> {
         .context("请检查 WebView2 运行时，或用 apitty serve 启动浏览器模式")?;
     event_loop.run(move |event, _, control| {
         *control = ControlFlow::Wait;
-        if let Event::WindowEvent { event, .. } = event {
+        if matches!(event, Event::UserEvent(())) && updater.restarted() {
+            *control = ControlFlow::Exit;
+        } else if let Event::WindowEvent { event, .. } = event {
             match event {
                 WindowEvent::CloseRequested => {
                     updater.closing();
@@ -167,6 +175,8 @@ fn router(state: Arc<Server>) -> Router {
                         include_str!("../ui/app.js"),
                         "\n;",
                         include_str!("../ui/library.js"),
+                        "\n;",
+                        include_str!("../ui/organize.js"),
                         "\n;",
                         include_str!("../ui/base-url.js"),
                         "\n;",
@@ -283,6 +293,10 @@ async fn api(
                 "version": env!("CARGO_PKG_VERSION"), "auto_update_check": server.updater.desktop,
             })),
             "update_check" => server.updater.check(args),
+            "update_skip" => server.app.workbench(&name, args).inspect(|result| {
+                server.updater.discard(&result["skipped"]);
+            }),
+            "update_download" => server.updater.prepare(args),
             "update_install" => server.updater.install(args),
             "update_progress" => Ok(server.updater.progress()),
             _ => server.app.workbench(&name, args),

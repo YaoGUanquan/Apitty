@@ -71,9 +71,18 @@ fn workbench_rejects_cross_origin_and_replays_its_own_echo() {
     assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
     let progress: Value = workbench("update_progress", json!({})).json().unwrap();
     assert_eq!(progress, json!({"downloaded":0,"total":0}));
+    assert!(
+        workbench("update_skip", json!({"version":"1.2.3"}))
+            .status()
+            .is_success()
+    );
+    let skipped: Value = workbench("update_skipped", json!({})).json().unwrap();
+    assert_eq!(skipped["skipped"], "1.2.3");
     for (name, args) in [
         ("update_check", json!({"manual":false})),
         ("update_check", json!({"manual":true,"url":base})),
+        ("update_download", json!({"version":"1.2.3"})),
+        ("update_skip", json!({"version":"bad"})),
         ("update_install", json!({"version":"1.2.3"})),
     ] {
         assert_eq!(workbench(name, args).status(), StatusCode::BAD_REQUEST);

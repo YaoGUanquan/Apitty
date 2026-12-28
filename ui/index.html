@@ -12,6 +12,9 @@
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/></symbol>
+    <symbol id="upgrade" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10m-4-4 4 4 4-4"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m10 2-.6 2.5-2 .9L5 4.3 2.7 8l2 1.8v4.4l-2 1.8L5 19.7l2.4-1.1 2 .9.6 2.5h4l.6-2.5 2-.9 2.4 1.1 2.3-3.7-2-1.8V9.8l2-1.8L19 4.3l-2.4 1.1-2-.9L14 2z"/></symbol>
     <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></symbol>
     <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7 5l9 5"/></symbol>
     <symbol id="clock" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2"/></symbol>
@@ -54,9 +57,9 @@
     <button id="open-delivery" title="提测 · 计划、文档、复测与存储设置" aria-label="提测与验收"><svg><use href="#check"/></svg><span>提测</span></button>
     <button id="open-tests" title="测试中心 · 压测、黑盒、白盒" aria-label="测试中心"><svg><use href="#pulse"/></svg><span>测试中心</span></button>
     <button id="open-traffic" title="流量分析" aria-label="流量分析"><svg><use href="#flow"/></svg><span>流量</span></button>
-    <button id="open-mcp" aria-label="连接 MCP" title="连接 MCP"><svg><use href="#plug"/></svg>MCP</button>
     <button id="open-ai" aria-pressed="false" title="AI 助手" aria-label="AI 助手"><svg><use href="#stars"/></svg><span>AI 助手</span></button>
-    <button id="theme" class="icon" aria-label="切换主题" title="切换主题"><svg><use href="#moon"/></svg></button>
+    <button id="toolbar-update" class="icon" title="检查更新" aria-label="检查更新" aria-haspopup="dialog"><svg><use href="#upgrade"/></svg></button>
+    <button id="open-settings" title="设置" aria-label="设置" aria-haspopup="dialog"><svg><use href="#gear"/></svg><span>设置</span></button>
   </header>
   <div class="workspace">
     <button id="scrim" aria-label="关闭侧栏"></button>
@@ -76,7 +79,10 @@
       </div>
       <div id="sidebar-list"></div>
       <button id="open-import" class="border" title="导入 Apifox、Postman 或 OpenAPI"><svg><use href="#import"/></svg>导入接口</button>
-      <button id="new-side" class="border"><svg><use href="#add"/></svg>新建请求</button>
+      <div id="new-actions" class="row">
+        <button id="new-side" class="border"><svg><use href="#add"/></svg>新建接口</button>
+        <button id="new-folder" class="border"><svg><use href="#folder"/></svg>新建文件夹</button>
+      </div>
       <button id="clear-history" class="border" hidden><svg><use href="#trash"/></svg>清空历史记录</button>
     </aside>
     <main>
@@ -101,13 +107,18 @@
               <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
               <option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
             </select>
-            <button id="address-base" aria-haspopup="dialog" aria-controls="env-dialog">
+            <button id="address-base" popovertarget="address-options">
               <span id="address-prefix">设置前置 URL</span><svg aria-hidden="true"><use href="#down"/></svg>
             </button>
-            <span id="address-full" hidden title="本请求直接使用完整 URL 或自定义变量。输入 /路径 可改用环境前置 URL。">完整 URL</span>
             <input id="url" aria-label="接口路径或完整 URL" spellcheck="false" autocomplete="off" placeholder="/接口路径，或粘贴完整 URL">
           </div>
           <button id="send-request" class="primary" title="发送请求 (Ctrl+Enter)"><svg><use href="#send"/></svg><span>发送</span></button>
+        </div>
+        <div id="address-preview" hidden></div>
+        <div id="address-options" popover>
+          <div class="row"><h3>前置 URL</h3><button class="link" id="address-manage">管理环境</button></div>
+          <div id="address-environments"></div>
+          <button id="address-convert"></button>
         </div>
         <nav class="nav" id="edit-nav" aria-label="请求选项">
           <button data-edit="query" aria-pressed="true">参数<span></span></button>
@@ -225,15 +236,35 @@
     <div class="spacer"></div>
     <span id="run-note"></span>
     <button id="open-update" title="检查更新" aria-haspopup="dialog" aria-controls="update-dialog">
-      <span id="version">检查更新</span><span id="update-badge" hidden></span>
+      <span id="version">Apitty</span><span id="update-badge">检查更新</span>
     </button>
   </footer>
 
+  <div id="library-menu" popover role="group" aria-label="请求集操作"></div>
+  <dialog id="folder-dialog" aria-labelledby="folder-title">
+    <div class="row"><h2 id="folder-title"></h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <div class="dialog-content">
+      <label id="folder-choice">目标文件夹<select id="folder-target"></select></label>
+      <label id="folder-create">文件夹名称<input id="folder-name" maxlength="100" placeholder="例如 用户管理" autocomplete="off"></label>
+    </div>
+    <div class="actions"><button class="border dismiss">取消</button><button class="primary" id="folder-submit"></button></div>
+  </dialog>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="row"><h2 id="settings-title">设置</h2><button class="icon dismiss" aria-label="关闭设置"><svg><use href="#close"/></svg></button></div>
+    <div class="dialog-content">
+      <button id="theme"></button>
+      <button id="settings-env"><svg><use href="#globe"/></svg>环境与临时变量</button>
+      <button id="settings-storage"><svg><use href="#folder"/></svg>存储位置</button>
+      <button id="open-mcp"><svg><use href="#plug"/></svg>连接 MCP</button>
+      <button id="settings-ai"><svg><use href="#stars"/></svg>AI 模型设置</button>
+      <button id="settings-update"><svg><use href="#upgrade"/></svg>检查更新</button>
+    </div>
+  </dialog>
   <section id="update-reminder" aria-label="新版提醒" hidden>
-    <img src="/logo.svg" width="28" height="28" alt="">
-    <strong id="update-reminder-text" role="status"></strong>
-    <button id="update-later" class="link">稍后</button>
-    <button id="update-view" class="primary" aria-haspopup="dialog" aria-controls="update-dialog">查看更新</button>
+    <svg><use href="#upgrade"/></svg>
+    <div role="status"><strong id="update-reminder-text"></strong><p>不会打断当前工作，准备好后再更新。</p></div>
+    <button id="update-view" class="border" aria-haspopup="dialog" aria-controls="update-dialog">查看</button>
+    <button id="update-later" class="icon" aria-label="稍后"><svg><use href="#close"/></svg></button>
   </section>
   <dialog id="update-dialog" aria-labelledby="update-title">
     <div class="row">
@@ -258,7 +289,7 @@
         <pre id="update-notes" tabindex="0" aria-labelledby="update-notes-title"></pre>
       </section>
       <div class="row update-source">
-        <h3>GitHub Releases</h3>
+        <h3>更新源 · GitHub 官方发布</h3>
         <button class="link" id="update-copy"><svg><use href="#copy"/></svg>复制地址</button>
       </div>
       <code id="update-url">https://github.com/YaoGUanquan/Apitty/releases</code>
@@ -266,8 +297,9 @@
     <div class="actions">
       <button id="update-check" class="link">检查更新</button>
       <div class="spacer"></div>
+      <button id="update-skip" class="border" hidden>跳过此版本</button>
       <button id="update-dismiss" class="border dismiss">关闭</button>
-      <button id="update-install" class="primary" hidden>立即更新</button>
+      <button id="update-install" class="primary" hidden>下载</button>
     </div>
   </dialog>
   <dialog id="ai-dialog">
@@ -333,26 +365,31 @@
       <button id="test-start" class="primary">开始压测</button>
     </div>
   </dialog>
-  <dialog id="env-dialog">
+  <dialog id="env-dialog" aria-label="环境与临时变量">
     <div class="row"><h2>环境与临时变量</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
     <div class="dialog-content">
-      <label>切换或新建环境<select id="edit-env"></select></label>
+      <div class="row env-picker"><select id="edit-env" aria-label="切换或新建环境"></select><button class="border" id="env-new"><svg><use href="#add"/></svg>新建环境</button></div>
+      <div id="env-config">
       <label>环境名称<input id="env-name" maxlength="100" placeholder="如 本地开发"></label>
-      <label>前置 URL <span>（可选）</span><input id="env-base-url" spellcheck="false" autocomplete="off" placeholder="https://api.example.com:8443/v1" aria-describedby="env-base-hint"></label>
-      <p id="env-base-hint">对应 {{base_url}}，可带端口和路径前缀。修改后，使用此环境前置 URL 的请求都会生效。</p>
+      <div class="row"><label for="env-base-url">前置 URL</label><div class="spacer"></div><button class="link" id="env-local">填入本地 8080</button></div>
+      <input id="env-base-url" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8080" aria-describedby="env-base-hint">
+      <p id="env-base-hint">可带端口和路径前缀。保存后，当前环境中使用 {{base_url}} 的接口都会生效。</p>
       <p id="env-base-override" hidden>临时变量 base_url 正在覆盖当前环境的前置 URL。清除临时变量后才能使用上方地址。</p>
+      </div>
+      <h3>环境变量</h3>
       <div id="env-rows"></div>
       <p>其他变量用 {{变量名}} 引用。环境明文保存在本机，密钥请填在下方。</p>
       <div class="row">
         <button id="delete-env" class="danger">删除环境</button><div class="spacer"></div>
-        <button id="save-env" class="border">保存并使用环境</button>
+        <button id="save-env" class="primary">保存并使用环境</button>
       </div>
       <hr>
-      <h3>临时变量</h3>
+      <details id="temporary-section"><summary>临时变量 · 仅本次会话</summary>
       <p>覆盖同名环境变量，切换环境或关闭页面后清除。密钥请用 token、password 或 api_key 命名以便脱敏；普通参数会保留在历史中。</p>
       <div id="temp-rows"></div>
+      <div class="row"><div class="spacer"></div><button id="reset-vars">清除临时变量</button><button id="apply-vars" class="border">应用临时变量</button></div>
+      </details>
     </div>
-    <div class="actions"><button id="reset-vars">清除临时变量</button><button id="apply-vars" class="primary">应用临时变量</button></div>
   </dialog>
   <dialog id="batch-dialog">
     <div class="row"><h2>批量测试</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>

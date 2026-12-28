@@ -1,4 +1,4 @@
-#address-base, #address-full {
+#address-base {
   flex: none;
   max-width: 40%;
   height: 28px;
@@ -11,12 +11,30 @@
 #address-base:hover { background: var(--fill) }
 #address-base svg { width: 13px; height: 13px }
 #address-prefix { overflow: hidden; text-overflow: ellipsis; font-family: var(--mono) }
-#address-full { background: var(--surface); color: var(--muted); line-height: 28px; white-space: nowrap }
+#address-base.literal { background: var(--surface); color: var(--muted) }
+#address-options { width: min(380px, calc(100vw - 16px)); max-height: 50dvh; overflow: auto }
+#address-options .row { padding: 2px 7px 5px }
+#address-environments button, #address-convert { width: 100%; justify-content: flex-start; gap: 10px }
+#address-environments span { max-width: 38% }
+#address-environments code { font: 12px var(--mono); color: var(--muted); margin-right: auto }
+#address-environments svg { color: var(--accent) }
+#address-convert { display: block; overflow: hidden; text-overflow: ellipsis; text-align: left; color: var(--accent); font-size: 12px; border-top: 1px solid var(--line); margin-top: 4px }
+#address-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 11px/18px var(--mono); color: var(--muted) }
 .request-line #url { margin: 0; border: 0; padding: 0 9px }
-#env-base-url { font-family: var(--mono) }
+#env-dialog { width: min(620px, 96vw) }
+.env-picker { margin-bottom: 14px }
+#edit-env { flex: 1 }
+#env-config { padding: 14px; background: var(--surface); border-radius: 8px; margin-bottom: 18px; border: 1px solid var(--line) }
+#env-name { margin: 5px 0 10px }
+#env-name:read-only { color: var(--muted) }
+#env-base-url { font: 14px var(--mono); height: 38px; margin-top: 3px }
+#env-base-hint { margin-bottom: 0 }
+#temporary-section summary { padding-left: 0; color: var(--accent) }
+#temporary-section summary::before { content: '＋' }
+#temporary-section[open] summary::before { content: '−' }
 #env-base-override { color: var(--amber) }
 @media (max-width: 550px) {
-  #address-base, #address-full { padding: 0 4px; gap: 2px; font-size: 11px; max-width: 33% }
+  #address-base { padding: 0 4px; gap: 2px; font-size: 11px; max-width: 33% }
   #address-base svg { display: none }
   .request-line #url { padding: 0 5px }
 }

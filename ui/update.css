@@ -1,12 +1,17 @@
 #open-update { height: 24px; gap: 6px; padding: 0 5px; margin-right: -5px; border-radius: 4px }
 #open-update:hover { color: var(--accent) }
 #open-update:focus-visible { outline-offset: -1px }
-#update-badge { background: var(--primary); color: white; padding: 1px 6px; border-radius: 5px; font-weight: 600 }
+#toolbar-update { color: var(--accent) }
+#toolbar-update svg { width: 19px; height: 19px }
+#toolbar-update.active { background: var(--active); color: #14ad64 }
+#update-badge { background: var(--active); color: var(--accent); padding: 1px 6px; border-radius: 5px; font-weight: 600 }
 #update-badge.fail { background: var(--red); color: var(--bg) }
 #update-reminder {
   position: fixed;
-  right: 16px;
-  bottom: 42px;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
   z-index: 4;
   display: flex;
   align-items: center;
@@ -19,7 +24,10 @@
   box-shadow: 0 6px 26px #10182026;
 }
 #update-reminder strong { overflow-wrap: anywhere }
-#update-reminder .primary { padding: 0 12px; height: 29px }
+#update-reminder p { margin: 2px 0 0 }
+#update-reminder > svg { color: var(--accent); align-self: flex-start }
+#update-dialog { width: min(640px, 96vw) }
+#update-notes b { display: block; color: var(--ink); font-size: 14px }
 .update-overview { gap: 14px }
 #update-status { display: flex; align-items: center; gap: 7px; overflow-wrap: anywhere; font-size: 15px }
 #update-versions, #update-bytes { color: var(--muted); font: 12px/1.6 var(--mono); overflow-wrap: anywhere; margin-top: 3px }
@@ -46,8 +54,8 @@
 #update-dialog .actions { flex-wrap: wrap }
 @media (max-width: 550px) {
   #open-update { height: 22px }
-  #update-reminder { right: 8px; bottom: 32px; max-width: calc(100vw - 16px); gap: 8px }
-  #update-reminder img { display: none }
+  #update-reminder { top: 50px; max-width: calc(100vw - 16px); gap: 8px }
+  #update-reminder > svg { display: none }
   #update-install { padding: 0 10px }
   #local-status { overflow: hidden; text-overflow: ellipsis }
 }

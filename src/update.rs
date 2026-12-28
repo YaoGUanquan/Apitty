@@ -89,6 +89,8 @@ struct Check {
     at: Instant,
     result: Value,
     package: Option<Package>,
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    staged: Option<download::Staged>,
 }
 
 fn evaluate(release: Option<Release>, desktop: bool) -> Result<Check> {
@@ -138,6 +140,8 @@ fn evaluate(release: Option<Release>, desktop: bool) -> Result<Check> {
         at: Instant::now(),
         result,
         package,
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        staged: None,
     })
 }
 
@@ -212,6 +216,9 @@ impl Updater {
     pub fn closing(&self) {
         // Only wait for the two local renames, never for network I/O.
         *self.closing.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        if let Ok(mut last) = self.last.try_lock() {
+            *last = None;
+        }
     }
 
     pub fn check(&self, args: Value) -> Result<Value> {
@@ -223,6 +230,7 @@ impl Updater {
             .map_err(|_| anyhow!("正在检查或安装更新"))?;
         if let Some(cached) = last.as_ref()
             && (cached.result["status"] == "installed"
+                || cached.result["status"] == "ready"
                 || (!manual && cached.at.elapsed() < Duration::from_secs(3600)))
         {
             return Ok(cached.result.clone());
@@ -237,7 +245,17 @@ impl Updater {
         json!({"downloaded":self.downloaded.load(Ordering::Relaxed),"total":self.total.load(Ordering::Relaxed)})
     }
 
-    pub fn install(&self, args: Value) -> Result<Value> {
+    pub fn discard(&self, version: &Value) {
+        if let Ok(mut last) = self.last.try_lock()
+            && last.as_ref().is_some_and(|c| {
+                c.result["latest"] == *version && c.result["status"] != "installed"
+            })
+        {
+            *last = None;
+        }
+    }
+
+    pub fn prepare(&self, args: Value) -> Result<Value> {
         let InstallRequest { version } = serde_json::from_value(args)?;
         ensure!(self.desktop, "请在桌面端安装更新");
         let mut last = self
@@ -245,6 +263,7 @@ impl Updater {
             .try_lock()
             .map_err(|_| anyhow!("正在检查或安装更新"))?;
         let check = last.as_mut().context("请先检查更新")?;
+        ensure!(check.result["status"] == "available", "请先检查更新");
         let package = check
             .package
             .as_ref()
@@ -259,11 +278,40 @@ impl Updater {
             "发布信息已变更，请重新检查更新"
         );
         #[cfg(all(windows, target_arch = "x86_64"))]
-        self.download(&client, package)?;
-        // Other platforms never issue an installable package in evaluate().
+        {
+            check.staged = Some(self.download(&client, package)?);
+        }
+        check.result["status"] = json!("ready");
+        Ok(check.result.clone())
+    }
+
+    pub fn install(&self, args: Value) -> Result<Value> {
+        let InstallRequest { version } = serde_json::from_value(args)?;
+        ensure!(self.desktop, "请在桌面端安装更新");
+        let mut last = self.last.try_lock().map_err(|_| anyhow!("正在处理更新"))?;
+        let check = last.as_mut().context("请先检查更新")?;
+        ensure!(
+            check.result["status"] == "ready" && check.result["latest"] == version,
+            "请先下载并校验对应版本"
+        );
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        {
+            let staged = check.staged.as_ref().context("请重新下载更新")?;
+            let exe = std::env::current_exe()?;
+            self.publish(&exe, staged)?;
+            check.result["restarted"] = json!(staged.restart(&exe).is_ok());
+            check.staged = None;
+        }
         check.package = None;
         check.result["status"] = json!("installed");
         check.result["can_install"] = json!(false);
         Ok(check.result.clone())
+    }
+
+    #[cfg(windows)]
+    pub fn restarted(&self) -> bool {
+        self.last
+            .try_lock()
+            .is_ok_and(|last| last.as_ref().is_some_and(|c| c.result["restarted"] == true))
     }
 }
