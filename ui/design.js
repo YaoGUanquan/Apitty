@@ -2,6 +2,21 @@
 // or fetches resources referenced by an imported Markdown document.
 const design = (() => {
   const page = $('api-page');
+  function positionCreationMenu() {
+    const menu = $('creation-menu');
+    if (!menu?.matches(':popover-open')) return;
+    const rect = menu.previousElementSibling.getBoundingClientRect();
+    const gap = 8;
+    const left = rect.left + (rect.width - menu.offsetWidth) / 2;
+    const below = rect.bottom + gap;
+    const above = rect.top - gap - menu.offsetHeight;
+    const top = below + menu.offsetHeight <= innerHeight - gap || rect.top < innerHeight - rect.bottom ? below : above;
+    menu.style.left = `${Math.max(gap, Math.min(left, innerWidth - menu.offsetWidth - gap))}px`;
+    menu.style.top = `${Math.max(gap, Math.min(top, innerHeight - menu.offsetHeight - gap))}px`;
+  }
+  new ResizeObserver(positionCreationMenu).observe(page);
+  page.addEventListener('scroll', positionCreationMenu);
+  window.addEventListener('resize', positionCreationMenu);
   const kinds = {model:'数据模型',markdown:'Markdown',response:'响应组件',auth:'鉴权组件',template:'默认模板'};
   const examples = {model:'{\n  "id": 1,\n  "name": "示例"\n}',markdown:'# 使用说明\n\n',response:'{\n  "code": 0,\n  "data": {}\n}',auth:'Bearer {{token}}',template:'## 用途\n\n## 调用条件\n\n## 返回说明\n'};
   const row = (...items) => {
@@ -117,6 +132,7 @@ const design = (() => {
     }
     const menu = element('div','create-menu');
     menu.popover = 'auto'; menu.id = 'creation-menu';
+    menu.ontoggle = positionCreationMenu;
     const more = button('更多功能','',null,'down'); more.popoverTargetElement = menu;
     for (const [name,symbol,action] of [
       ['新建文件夹','folder',()=>$('new-folder').click()],['导入接口','import',()=>$('open-import').click()],

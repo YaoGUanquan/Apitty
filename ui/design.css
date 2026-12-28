@@ -61,7 +61,7 @@ main[data-mode=create] #api-page { display: flex; flex-direction: column; align-
 .creation-cards button:nth-child(4) svg { color: #11a579 }
 .creation-cards span { align-self: stretch; display: grid; align-content: center; background: color-mix(in srgb,var(--fill) 48%,transparent); font-size: 14px }
 .creation-cards + button { margin-bottom: auto; color: var(--muted); flex-direction: row-reverse }
-#creation-menu { background: var(--bg); color: var(--ink); padding: 12px; border-radius: 10px; border: 1px solid var(--edge); box-shadow: 0 12px 42px #0003 }
+#creation-menu { inset: auto; width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--bg); color: var(--ink); padding: 12px; border-radius: 10px; border: 1px solid var(--edge); box-shadow: 0 12px 42px #0003 }
 #creation-menu:popover-open { display: grid; grid-template-columns: 1fr 1fr; gap: 4px }
 #creation-menu button { height: 40px; justify-content: flex-start }
 #creation-menu svg { color: var(--iris) }
