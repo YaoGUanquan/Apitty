@@ -212,6 +212,17 @@ struct Prepared {
     rendered: Request,
 }
 
+fn validated_environment(args: Value) -> Result<Environment> {
+    let mut env: Environment = parse(args)?;
+    env.name = env.name.trim().to_owned();
+    ensure!(
+        !env.name.is_empty() && env.name.chars().count() <= 100,
+        "环境名称长度为 1–100 字符"
+    );
+    privacy::validate_variables(&env.variables, true)?;
+    Ok(env)
+}
+
 fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
     // serde diagnostics can include a field's original value. Do not echo those to clients.
     serde_json::from_value(args).map_err(|_| anyhow!("参数缺失或类型错误，请按工具声明填写"))
@@ -224,6 +235,16 @@ impl App {
         }
         if name == "case_catalog" {
             return design::catalog(&self.store, args);
+        }
+        if name == "environment_order" {
+            return Ok(to_value(
+                self.store.setting::<Vec<String>>("environment.order")?,
+            )?);
+        }
+        if name == "save_environment_order" {
+            let order: Vec<String> = parse(args["order"].clone())?;
+            self.store.set_setting("environment.order", &order)?;
+            return Ok(json!({"saved":true}));
         }
         if name == "library_layout" {
             return Ok(to_value(
@@ -299,14 +320,15 @@ impl App {
                 Ok(json!({"samples":self.store.list_samples()?}))
             }
             "delete_items" => Ok(json!({"deleted":self.store.delete_items(parse(args)?)?})),
+            "edit_environment" if local => {
+                let original = args["original"].as_str().context("缺少原环境名称")?;
+                let env = validated_environment(args["environment"].clone())?;
+                self.store
+                    .edit_env(original, &env, parse(args["order"].clone())?)?;
+                Ok(to_value(env)?)
+            }
             "save_environment" => {
-                let mut env: Environment = parse(args)?;
-                env.name = env.name.trim().to_owned();
-                ensure!(
-                    !env.name.is_empty() && env.name.chars().count() <= 100,
-                    "环境名称长度为 1–100 字符"
-                );
-                privacy::validate_variables(&env.variables, true)?;
+                let env = validated_environment(args)?;
                 Ok(to_value(self.store.save_env(&env)?)?)
             }
             "list_environments" => {

@@ -287,8 +287,32 @@ impl Store {
         Ok(env.clone())
     }
 
+    pub fn edit_env(&self, original: &str, env: &Environment, order: Vec<String>) -> Result<()> {
+        let mut db = self.db()?;
+        let tx = self.begin_write(&mut db, BUSY_TIMEOUT)?;
+        if !original.is_empty() {
+            ensure!(
+                tx.execute(sql::DELETE_ENV, [original])? == 1,
+                "原环境不存在，请刷新"
+            );
+        }
+        ensure!(tx.execute(
+            "INSERT INTO environments(name, variables_json) VALUES (?1, ?2) ON CONFLICT(name) DO NOTHING",
+            params![env.name, serde_json::to_string(&env.variables)?],
+        )? == 1, "此环境已存在");
+        let text = serde_json::to_string(&order)?;
+        ensure!(text.len() <= 65536, "环境排序设置过大");
+        tx.execute(
+            "INSERT INTO settings(name,value_json) VALUES ('environment.order',?1)
+             ON CONFLICT(name) DO UPDATE SET value_json=excluded.value_json",
+            [text],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn initialize_workbench(&self) -> Result<()> {
-        if self.setting::<bool>("workbench.initialized")? {
+        if !self.list_envs_page(1, None)?.is_empty() {
             return Ok(());
         }
         let mut db = self.db()?;

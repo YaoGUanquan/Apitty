@@ -21,12 +21,21 @@
 #address-convert { display: block; overflow: hidden; text-overflow: ellipsis; text-align: left; color: var(--accent); font-size: 12px; border-top: 1px solid var(--line); margin-top: 4px }
 #address-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 11px/18px var(--mono); color: var(--muted) }
 .request-line #url { margin: 0; border: 0; padding: 0 9px }
-#env-dialog { width: min(620px, 96vw) }
-.env-picker { margin-bottom: 14px }
-#edit-env { flex: 1 }
+#env-dialog { width: min(900px,96vw) }
+.env-manager { display: grid; grid-template-columns: 250px minmax(0,1fr); min-height: 0; overflow: hidden }
+.env-picker { overflow: auto; background: var(--surface); border-right: 1px solid var(--line); padding: 14px 10px }
+#env-new { width: 100%; margin-bottom: 10px }
+#env-list .row { gap: 0; padding: 3px; border-radius: 6px }
+#env-list .active { background: var(--active); color: var(--accent) }
+#env-list .env-select-row { flex: 1; min-width: 0; justify-content: start; padding: 0 6px }
+#env-list .icon { width: 26px; font-size: 16px }
+#env-list small { color: var(--accent); flex: none }
+@media (max-width: 700px) {
+  .env-manager { grid-template-columns: 100%; grid-template-rows: auto minmax(0,1fr) }
+  .env-picker { max-height: 24vh; border: 0; border-bottom: 1px solid var(--line); padding: 8px }
+}
 #env-config { padding: 14px; background: var(--surface); border-radius: 8px; margin-bottom: 18px; border: 1px solid var(--line) }
 #env-name { margin: 5px 0 10px }
-#env-name:read-only { color: var(--muted) }
 #env-base-url { font: 14px var(--mono); height: 38px; margin-top: 3px }
 #env-base-hint { margin-bottom: 0 }
 #temporary-section summary { padding-left: 0; color: var(--accent) }

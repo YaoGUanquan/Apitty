@@ -598,8 +598,8 @@ async function refresh() {
   const id = ++refreshId;
   const historyId = historyRefreshId;
   try {
-    const [saved, env, {samples}] = await Promise.all([
-      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after'), call('list_samples')
+    const [saved, env, {samples}, order] = await Promise.all([
+      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after'), call('list_samples'), call('environment_order')
     ]);
     if (id !== refreshId) return;
     const layout = await call('library_layout');
@@ -609,13 +609,10 @@ async function refresh() {
     sampleMethods = samples;
     $('sample-hint').hidden = !samples.length;
     requests = organizer.arrange(saved, layout);
-    environments = env;
-    const selected = environmentLoaded ? $('environment').value : '本地环境';
+    const rank = new Map(order.map((name, index) => [name, index]));
+    environments = env.sort((a, b) => (rank.get(a.name) ?? order.length) - (rank.get(b.name) ?? order.length));
+    renderEnvironmentOptions(environmentLoaded ? $('environment').value : '本地环境');
     environmentLoaded = true;
-    $('environment').replaceChildren(new Option('无环境', ''), ...environments.map(e => new Option(e.name, e.name)));
-    if (environments.some(e => e.name === selected)) $('environment').value = selected;
-    else if (selected) setTemporary({});
-    requestAddress.refresh();
     const collections = new Set(organizer.folders);
     $('collection-names').replaceChildren(...Array.from(collections, name => new Option(name, name)));
     $('data-count').textContent = `${collections.size} 个分组 · ${requests.length} 个请求`;
@@ -808,10 +805,59 @@ function setTemporary(vars) {
   $('open-env').title = count ? `已应用 ${count} 个临时变量` : '环境与临时变量';
 }
 
+function renderEnvironmentOptions(selected) {
+  const picker = $('environment');
+  picker.replaceChildren(...environments.map(e => new Option(e.name, e.name)));
+  if (environments.some(e => e.name === selected)) picker.value = selected;
+  else setTemporary({});
+  requestAddress.refresh();
+}
+
+let movingEnvironment = false;
+function renderEnvironmentList() {
+  $('env-list').replaceChildren(...environments.map(({name}, index) => {
+    const selected = name === $('edit-env').value;
+    const row = element('div', selected ? 'row active' : 'row');
+    const pick = button('', 'env-select-row', () => {
+      if (selected) return;
+      $('edit-env').value = name;
+      showEnvironment();
+      $('env-name').focus();
+    });
+    pick.title = name;
+    pick.setAttribute('aria-pressed', String(selected));
+    pick.append(element('span', 'truncate', name));
+    if (name === $('environment').value) pick.append(element('small', '', '使用中'));
+    row.append(pick);
+    for (const delta of [-1, 1]) {
+      const target = index + delta;
+      const move = button((delta < 0 ? '上移' : '下移') + name, 'icon', () => perform(async () => {
+        if (movingEnvironment) return;
+        movingEnvironment = true;
+        try {
+          const next = environments.slice();
+          [next[index], next[target]] = [next[target], next[index]];
+          await call('save_environment_order', {order: next.map(e => e.name)});
+          environments = next;
+          renderEnvironmentOptions($('environment').value);
+          renderEnvironmentList();
+          $('env-list').children[target].firstChild.focus();
+        } finally { movingEnvironment = false; }
+      }));
+      move.textContent = delta < 0 ? '↑' : '↓';
+      move.disabled = !environments[target];
+      row.append(move);
+    }
+    return row;
+  }));
+}
+
 function showEnvironment() {
   const env = environments.find(item => item.name === $('edit-env').value);
   $('env-name').value = env?.name || '';
-  $('env-name').readOnly = !!env;
+  renderEnvironmentList();
+  $('delete-env').disabled = environments.length <= 1;
+  $('delete-env').title = environments.length <= 1 ? '至少保留一个环境' : '';
   $('delete-env').hidden = !env;
   const {base_url = '', ...others} = env?.variables || {};
   $('env-base-url').value = base_url;
@@ -820,7 +866,6 @@ function showEnvironment() {
 }
 
 $('environment').onchange = () => setTemporary({});
-$('edit-env').onchange = showEnvironment;
 $('env-new').onclick = () => {
   $('edit-env').value = '';
   showEnvironment();
@@ -831,7 +876,6 @@ $('env-local').onclick = () => {
   $('env-base-url').focus();
 };
 $('open-env').onclick = () => {
-  $('edit-env').replaceChildren(new Option('新建环境', ''), ...environments.map(e => new Option(e.name, e.name)));
   $('edit-env').value = $('environment').value;
   showEnvironment();
   $('temporary-section').open = Object.keys(temporary).length > 0;
@@ -842,10 +886,13 @@ $('env-dialog').onclose = () => $('temp-rows').replaceChildren();
 $('save-env').onclick = () => perform(async () => {
   const name = $('env-name').value.trim();
   if (!name) throw new Error('请填写环境名称');
-  if (!$('edit-env').value && environments.some(env => env.name === name)) throw new Error('此环境已存在，请选择后编辑。');
+  const original = $('edit-env').value;
+  if (original !== name && environments.some(env => env.name === name)) throw new Error('此环境已存在，请选择后编辑。');
   const variables = toObject(readRows('env-rows'), '变量');
   requestAddress.applyBase(variables);
-  await call('save_environment', {name, variables});
+  const order = environments.map(e => e.name === original ? name : e.name);
+  if (!original) order.push(name);
+  await call('edit_environment', {original, environment: {name, variables}, order});
   await refresh();
   if ($('environment').value !== name) setTemporary({});
   $('environment').value = name;

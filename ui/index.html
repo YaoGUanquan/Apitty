@@ -54,7 +54,7 @@
     <div class="spacer"></div>
     <div class="env-select">
       <svg><use href="#globe"/></svg>
-      <select id="environment" aria-label="当前环境"><option value="">无环境</option></select>
+      <select id="environment" aria-label="当前环境"></select>
       <button id="open-env" class="icon" title="环境与临时变量" aria-label="环境与临时变量"><svg><use href="#sliders"/></svg></button>
     </div>
     <button id="open-batch" aria-label="批量测试" title="批量测试"><svg><use href="#run"/></svg><span>批量测试</span></button>
@@ -402,8 +402,13 @@
   </dialog>
   <dialog id="env-dialog" aria-label="环境与临时变量">
     <div class="row"><h2>环境与临时变量</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
-    <div class="dialog-content">
-      <div class="row env-picker"><select id="edit-env" aria-label="切换或新建环境"></select><button class="border" id="env-new"><svg><use href="#add"/></svg>新建环境</button></div>
+    <div class="env-manager">
+      <section class="env-picker" aria-label="全部环境">
+        <button class="border" id="env-new"><svg><use href="#add"/></svg>新建环境</button>
+        <div id="env-list"></div>
+      </section>
+      <div class="dialog-content">
+      <input type="hidden" id="edit-env">
       <div id="env-config">
       <label>环境名称<input id="env-name" maxlength="100" placeholder="如 本地开发"></label>
       <div class="row"><label for="env-base-url">前置 URL</label><div class="spacer"></div><button class="link" id="env-local">填入本地 8080</button></div>
@@ -424,6 +429,7 @@
       <div id="temp-rows"></div>
       <div class="row"><div class="spacer"></div><button id="reset-vars">清除临时变量</button><button id="apply-vars" class="border">应用临时变量</button></div>
       </details>
+      </div>
     </div>
   </dialog>
   <dialog id="mcp-dialog">

@@ -4,7 +4,7 @@ use serde_json::json;
 use workspace::{Web, mcp};
 
 #[test]
-fn local_default_is_created_once_and_preserves_existing_environments() {
+fn local_default_fills_empty_workspaces_and_preserves_existing_environments() {
     let dir = tempfile::tempdir().unwrap();
     let web = Web::start(dir.path());
     let env = web.call("list_environments", json!({}));
@@ -17,7 +17,7 @@ fn local_default_is_created_once_and_preserves_existing_environments() {
     let web = Web::start(dir.path());
     assert_eq!(
         web.call("list_environments", json!({}))["environments"],
-        json!([])
+        env["environments"]
     );
 
     let old = tempfile::tempdir().unwrap();
@@ -28,6 +28,34 @@ fn local_default_is_created_once_and_preserves_existing_environments() {
     assert_eq!(
         upgraded.call("list_environments", json!({}))["environments"],
         json!([custom])
+    );
+}
+
+#[test]
+fn environment_edits_preserve_order_and_roll_back_on_collision() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = Web::start(dir.path());
+    let edit = |original: &str, name: &str| {
+        web.call("edit_environment", json!({"original":original,"environment":{"name":name,"variables":{"id":"7"}},"order":["本地环境",name]}))
+    };
+    assert_eq!(edit("", "qa")["name"], "qa");
+    assert!(edit("qa", "本地环境")["error"].is_string());
+    assert_eq!(edit("qa", "test")["name"], "test");
+    web.call(
+        "save_environment_order",
+        json!({"order":["test","本地环境"]}),
+    );
+    drop(web);
+    let web = Web::start(dir.path());
+    assert_eq!(
+        web.call("environment_order", json!({})),
+        json!(["test", "本地环境"])
+    );
+    let list = web.call("list_environments", json!({}));
+    assert_eq!(list["environments"][0]["variables"]["id"], "7");
+    assert_eq!(
+        list["environments"][1]["variables"]["base_url"],
+        "http://127.0.0.1:8080"
     );
 }
 
