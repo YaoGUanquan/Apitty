@@ -8,7 +8,14 @@ body > header > button:not(#toggle-side) { width: 33px; height: 33px; padding: 0
 body > header > button > span { display: none }
 body > header > button svg { width: 18px; height: 18px }
 #open-tests { color: var(--iris); background: var(--tint) }
-#resources { max-height: 39%; overflow: auto; margin: 0 -5px; border-top: 1px solid var(--line); padding-top: 5px; flex: none }
+#resources { height: var(--resource-height,auto); max-height: min(var(--resource-limit,39%),max(48px,100% - 270px)); overflow: auto; margin: 0 -5px; flex: none }
+.splitter { flex: none; touch-action: none; user-select: none }
+#sidebar-width { position: absolute; inset: 0 -5px 0 auto; width: 10px; cursor: col-resize; z-index: 1 }
+#resource-height { height: 10px; margin: -5px -5px -10px; cursor: row-resize }
+.splitter::before { content: ''; display: block; background: var(--line) }
+#sidebar-width::before { width: 1px; height: 100%; margin-left: 5px }
+#resource-height::before { height: 1px; margin-top: 5px }
+.splitter:is(:hover,:focus-visible,:active)::before { background: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
 #resources summary { color: var(--muted) }
 #resources details details { margin-left: 16px }
 #resources details:not([open]) > summary > svg:first-child { transform: rotate(-90deg) }

@@ -430,7 +430,7 @@ function selectSidebar(history) {
   $('history-tab').setAttribute('aria-pressed', String(history));
   $('collection-tab').setAttribute('aria-pressed', String(!history));
   $('new-actions').hidden = history;
-  $('resources').hidden = history;
+  $('resources').hidden = $('resource-height').hidden = history;
   $('search-input').value = '';
   $('search-input').placeholder = history ? '搜索已加载的历史' : '搜索请求';
   $('search-input').setAttribute('aria-label', $('search-input').placeholder);
@@ -626,6 +626,42 @@ async function refresh() {
     throw error;
   }
 }
+
+function setupSplitter(id, panel, horizontal) {
+  const handle = $(id);
+  const size = () => horizontal ? panel.offsetHeight : panel.offsetWidth;
+  const position = event => horizontal ? -event.clientY : event.clientX;
+  const minimum = horizontal ? 48 : 228;
+  const maximum = () => horizontal ? Math.max(minimum, $('sidebar').clientHeight - 290)
+    : Math.min(600, Math.floor(innerWidth * (innerWidth <= 820 ? .88 : .45)));
+  function sync() {
+    handle.setAttribute('aria-valuemin', minimum);
+    handle.setAttribute('aria-valuemax', maximum());
+    handle.setAttribute('aria-valuenow', size());
+  }
+  function resize(value) {
+    panel.style.setProperty('--' + id, `${Math.max(minimum, Math.min(maximum(), value))}px`);
+    if (horizontal) panel.style.setProperty('--resource-limit', '100%');
+  }
+  new ResizeObserver(sync).observe(panel);
+  let offset;
+  handle.onpointerdown = event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    offset = size() - position(event);
+    handle.setPointerCapture(event.pointerId);
+  };
+  handle.onpointermove = event => {
+    if (handle.hasPointerCapture(event.pointerId)) resize(offset + position(event));
+  };
+  handle.onkeydown = event => {
+    const keys = horizontal ? ['ArrowDown', 'ArrowUp'] : ['ArrowLeft', 'ArrowRight'];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    resize(size() + (event.key === keys[0] ? -16 : 16));
+  };
+}
+setupSplitter('sidebar-width', $('sidebar'), false);
+setupSplitter('resource-height', $('resources'), true);
 
 $('search-input').oninput = renderSidebar;
 $('toggle-side').onclick = () => setSidebar(document.body.classList.contains('collapsed'));

@@ -67,7 +67,8 @@
   </header>
   <div class="workspace">
     <button id="scrim" aria-label="关闭侧栏"></button>
-    <aside>
+    <aside id="sidebar">
+      <div id="sidebar-width" class="splitter" role="separator" aria-orientation="vertical" aria-label="侧栏宽度" tabindex="0"></div>
       <nav class="switch" aria-label="工作区">
         <button id="collection-tab" aria-pressed="true"><svg><use href="#box"/></svg>请求集</button>
         <button id="history-tab" aria-pressed="false"><svg><use href="#clock"/></svg>历史记录</button>
@@ -82,6 +83,7 @@
         <button class="danger" id="delete-selected" disabled>删除所选</button>
       </div>
       <div id="sidebar-list"></div>
+      <div id="resource-height" class="splitter" role="separator" aria-orientation="horizontal" aria-label="资源区高度" tabindex="0"></div>
       <div id="resources"></div>
       <button id="open-import" class="border" title="导入 Apifox、Postman 或 OpenAPI"><svg><use href="#import"/></svg>导入接口</button>
       <div id="new-actions" class="row">

@@ -87,7 +87,7 @@ footer { padding: 0 16px; gap: 18px; background: var(--surface); border-top: 1px
 
 /* Request library */
 .workspace { display: flex; position: relative }
-aside { display: flex; flex-direction: column; gap: 12px; width: clamp(228px, 20vw, 296px); flex: none; border-right: 1px solid var(--line); background: var(--surface); padding: 14px 12px 12px }
+aside { position: relative; display: flex; flex-direction: column; gap: 12px; width: min(var(--sidebar-width,clamp(228px, 20vw, 296px)),45vw); flex: none; border-right: 1px solid var(--line); background: var(--surface); padding: 14px 12px 12px }
 #scrim, .collapsed aside { display: none }
 .switch { padding: 3px; gap: 3px; background: var(--fill); border-radius: 7px }
 .switch button { flex: 1; color: var(--muted); height: 29px; font-size: 12px }
@@ -269,7 +269,7 @@ dialog #notice { position: static; transform: none; width: auto; flex-shrink: 0;
   .workspace-label, #open-batch span, #data-count { display: none }
   #open-batch { padding: 0; width: 31px }
   .env-select select { max-width: 124px }
-  aside { position: absolute; z-index: 2; inset: 0 auto 0 0; width: min(295px, 88vw); box-shadow: 6px 0 18px #10182020 }
+  aside { position: absolute; z-index: 2; inset: 0 auto 0 0; width: min(var(--sidebar-width,295px), 88vw); box-shadow: 6px 0 18px #10182020 }
   #scrim { display: block; position: absolute; inset: 0; height: 100%; width: 100%; border-radius: 0; background: #17243244; z-index: 1 }
   .collapsed #scrim { display: none }
   #editor, #output { padding: 0 12px }
