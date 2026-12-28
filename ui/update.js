@@ -22,13 +22,14 @@
     const version = current ? `Apitty v${current}` : 'Apitty';
     $('version').textContent = version;
     badge.textContent = installing ? '安装中' : downloading ? '下载中' : installed ? '待重启'
-      : installError ? '更新失败' : ready ? '待安装' : available ? '有新版' : '检查更新';
+      : installError ? '更新失败' : ready ? '待安装' : available ? '有新版' : '';
+    badge.hidden = !badge.textContent;
     badge.className = installError ? 'fail' : '';
     toolbar.classList.toggle('active', available || ready || installed);
     toolbar.title = trigger.title = downloading ? `正在下载 Apitty ${latest}` : installing ? '正在安装'
       : ready ? `Apitty ${latest} 已下载` : available ? `查看新版 v${latest}` : installed ? '更新已安装，重启后生效' : '检查更新';
     toolbar.setAttribute('aria-label', toolbar.title);
-    trigger.setAttribute('aria-label', `${version} · ${badge.textContent}`);
+    trigger.setAttribute('aria-label', `${version} · ${badge.textContent || trigger.title}`);
 
     let title = '', message = '';
     if (checking) {
