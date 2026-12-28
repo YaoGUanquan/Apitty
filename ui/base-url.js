@@ -39,6 +39,7 @@ const requestAddress = (() => {
   }
 
   function refresh() {
+    if (current?.mode === 'document') design.address();
     const full = fullUrl(), name = $('environment').value, base = activeBase();
     const label = full ? '完整 URL' : Object.hasOwn(temporary, 'base_url') ? '临时前置 URL'
       : base || '设置前置 URL';
@@ -132,5 +133,9 @@ const requestAddress = (() => {
     $('open-env').click();
     $($('edit-env').value ? 'env-base-url' : 'env-name').focus();
   };
-  return {value, render, refresh, applyBase};
+  function display() {
+    const base = activeBase();
+    return base && !fullUrl() && value() ? joined(base, value().slice(marker.length)) : value();
+  }
+  return {value, render, refresh, applyBase, display};
 })();

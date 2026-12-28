@@ -32,6 +32,7 @@ const organizer = (() => {
         if (tab && change.from !== change.target) {
           if (tab === current && $('collection').value === change.from) $('collection').value = change.target;
           if (tab.draft.collection === change.from) tab.draft.collection = change.target;
+          if (tab === current && tab.mode === 'document') design.render();
         }
         closedGroups.delete(change.target);
       } else if (change.action === 'delete') {
@@ -85,8 +86,8 @@ const organizer = (() => {
       return item;
     }
     action('新建接口', 'add', () => {
-      if (!entry) return openTab();
-      openTab({request:{collection:entry.collection}});
+      if (!entry) return openTab({mode:'edit'});
+      openTab({mode:'edit',request:{collection:entry.collection}});
       $('name').focus();
     });
     action('新建文件夹', 'folder', () => folderDialog());

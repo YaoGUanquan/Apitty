@@ -1,0 +1,122 @@
+/* Keep the environment legible while shortening the action strip. */
+:root { --iris: #6751c6; --tint: #f0edfc; --action: #7056ce }
+:root[data-theme=dark] {
+  --bg: #191a22; --surface: #16171e; --fill: #262734; --edge: #393b4b; --line: #2b2c38;
+  --ink: #d7dbe3; --muted: #a5abba; --iris: #b7a7ff; --tint: #302b49; --action: #755bd2;
+}
+body > header > button:not(#toggle-side) { width: 33px; height: 33px; padding: 0; border-radius: 7px }
+body > header > button > span { display: none }
+body > header > button svg { width: 18px; height: 18px }
+#open-tests { color: var(--iris); background: var(--tint) }
+#resources { max-height: 39%; overflow: auto; margin: 0 -5px; border-top: 1px solid var(--line); padding-top: 5px; flex: none }
+#resources summary { color: var(--muted) }
+#resources details details { margin-left: 16px }
+#resources details:not([open]) > summary > svg:first-child { transform: rotate(-90deg) }
+#resources summary .icon { width: 23px; height: 23px }
+#resources summary .icon svg { transform: none; width: 15px }
+#resources .item { overflow: hidden; white-space: nowrap }
+main[data-mode] { grid-template-rows: 40px 43px minmax(0, 1fr) }
+main[data-mode=debug] { grid-template-rows: 40px 43px minmax(290px, 1fr) minmax(180px, 1fr) }
+main[data-mode=create], main[data-mode].expanded { grid-template-rows: 40px minmax(0, 1fr) }
+main.expanded #api-modes, main:not([data-mode=debug]) #output,
+main:not([data-mode=debug]):not([data-mode=edit]) #editor, main[data-mode=edit] #send-request { display: none }
+.tab.current { box-shadow: inset 0 2px var(--iris); background: var(--bg) }
+#api-modes { padding: 0 22px; gap: 26px }
+#api-modes button[aria-pressed=true] { color: var(--iris) }
+#api-page { overflow: auto; padding: clamp(16px,2.2vw,36px); overflow-wrap: anywhere }
+#api-page h1 { font-size: 24px; margin: 0 auto 0 0 }
+#api-page h3 { margin: 27px 0 12px; font-size: 16px }
+#api-page .primary, #test-dialog .primary { background: var(--action) }
+#api-page .primary:hover, #test-dialog .primary:hover { filter: brightness(1.12) }
+.design-row { flex-wrap: wrap; gap: 10px; color: var(--muted) }
+.design-row :is(h1,h2,strong) { color: var(--ink) }
+.design-row strong { margin-right: 14px }
+.api-route { margin: 10px 0 14px; width: fit-content; max-width: 100%; background: var(--fill); border-radius: 8px; padding: 4px 6px; flex-wrap: nowrap }
+.api-route .method { background: var(--primary); border-radius: 5px; color: white; padding: 4px 8px; font-size: 13px }
+.api-route [data-method=POST] { background: #a75a0b }
+.api-route [data-method=DELETE] { background: #c63c51 }
+.api-route [data-method=PUT] { background: #3666b4 }
+.api-route code { font: 14px/1.6 var(--mono) }
+.api-rich h2 { font-size: 24px; margin-top: 22px }
+.api-rich :is(p,li) { font-size: 14px; color: var(--ink); white-space: pre-wrap; line-height: 1.85 }
+#api-page pre, #asset-dialog pre { padding: 14px; background: color-mix(in srgb,var(--blue) 9%,var(--bg)); border-radius: 7px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.7 var(--mono) }
+#api-page textarea, #asset-dialog textarea { height: clamp(155px,27vh,350px); resize: vertical }
+.model-fields .row { padding: 6px 4px; border-bottom: 1px solid var(--line); justify-content: space-between }
+.model-fields code { color: var(--iris) }
+.asset-preview { overflow-wrap: anywhere }
+main[data-mode=create] #api-page { display: flex; flex-direction: column; align-items: center; gap: 26px }
+.creation-cards { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); width: min(100%,740px); gap: 18px; margin-top: auto }
+.creation-cards button { aspect-ratio: .84; height: auto; padding: 0; display: grid; grid-template-rows: 1fr 29%; gap: 0; grid-template-columns: 1fr; border: 1px solid var(--line); background: color-mix(in srgb,var(--fill) 25%,var(--bg)); border-radius: 12px; overflow: hidden }
+.creation-cards button:hover:not(:disabled) { border-color: var(--iris); background: var(--tint) }
+.creation-cards svg { width: 42px; height: 42px; justify-self: center; color: var(--blue) }
+.creation-cards button:nth-child(2) svg { color: #c24396 }
+.creation-cards button:nth-child(3) svg { color: #7371d8 }
+.creation-cards button:nth-child(4) svg { color: #11a579 }
+.creation-cards span { align-self: stretch; display: grid; align-content: center; background: color-mix(in srgb,var(--fill) 48%,transparent); font-size: 14px }
+.creation-cards + button { margin-bottom: auto; color: var(--muted); flex-direction: row-reverse }
+#creation-menu { background: var(--bg); color: var(--ink); padding: 12px; border-radius: 10px; border: 1px solid var(--edge); box-shadow: 0 12px 42px #0003 }
+#creation-menu:popover-open { display: grid; grid-template-columns: 1fr 1fr; gap: 4px }
+#creation-menu button { height: 40px; justify-content: flex-start }
+#creation-menu svg { color: var(--iris) }
+/* Automation occupies the workbench; individual editors open over the list. */
+#test-dialog[open] { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; display: grid; grid-template-columns: clamp(232px,24vw,340px) 1fr; grid-template-rows: 52px minmax(0,1fr) auto auto }
+.test-rail { grid-row: 1 / -1; background: var(--surface); border-right: 1px solid var(--line); overflow: auto; padding: 0 14px 16px }
+.test-rail .row { height: 60px; padding: 0 5px }
+.test-rail h2 { font-size: 18px }
+#test-new { background: var(--action); color: white }
+#test-nav { padding: 12px 0 0 }
+#test-nav button { width: 100%; height: 36px; justify-content: flex-start; color: var(--muted); font-size: 14px; gap: 11px }
+#test-nav button:is([data-test=batch],[data-test=reports]) { margin-top: 14px }
+#test-nav button[aria-pressed=true] { background: var(--tint); color: var(--iris); font-weight: 600 }
+#test-dialog > .test-title { padding: 0 18px; gap: 11px; box-shadow: inset 0 2px var(--iris) }
+#test-dialog > .dialog-content { padding: 20px; min-height: 0; overflow: auto }
+#test-dialog > .dialog-content:has(#test-catalog:not([hidden])) { padding: 0 }
+#test-dialog > :not(.test-rail) { grid-column: 2 }
+.catalog-tools { min-height: 52px; flex-wrap: wrap; padding: 9px 18px; border-bottom: 1px solid var(--line) }
+.catalog-tab { padding: 6px 10px; border-radius: 6px; background: var(--tint); color: var(--iris); font-weight: 600 }
+.catalog-body { overflow-x: auto }
+.catalog-table { border-collapse: collapse; width: 100%; font-size: 13px; text-align: left; color: var(--muted) }
+.catalog-table :is(th,td) { padding: 12px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; min-width: 86px; max-width: 300px }
+.catalog-table th { white-space: nowrap; background: var(--surface); color: var(--ink); font-weight: 600 }
+.catalog-table tr:hover { background: var(--surface) }
+.catalog-table :is(td,th):first-child { min-width: 164px; color: var(--ink) }
+.catalog-table small { display: block; font-size: 11px; color: var(--muted); margin-top: 3px }
+.catalog-table .case-name { height: auto; padding: 0; white-space: normal; text-align: left; font-size: 14px; color: var(--ink); display: block }
+.catalog-table .case-name:hover { color: var(--iris) }
+.case-priority::before { content: ''; display: inline-block; width: 7px; height: 7px; border: 2px solid var(--blue); border-radius: 50%; margin-right: 5px }
+.case-state { padding: 3px 8px; border-radius: 6px; background: var(--fill); color: var(--muted); font-size: 12px; display: inline-flex; height: auto; white-space: nowrap }
+.case-state[data-state=passed] { background: var(--active); color: var(--accent) }
+.case-state[data-state=failed] { color: white; background: #cc3843 }
+.catalog-empty { padding: 10vh 20px; text-align: center; font-size: 14px }
+.catalog-foot { display: flex; justify-content: center; padding: 12px }
+#test-target { padding: 13px; border-radius: 8px; background: var(--surface); margin-bottom: 20px }
+#test-target select { max-width: 45%; font-family: inherit }
+#test-cases .catalog-body { max-height: 28vh; margin: 8px 0 }
+#test-reports { max-height: 45vh }
+@media (max-width: 1000px) {
+  .creation-cards { grid-template-columns: repeat(2,1fr); width: min(100%,390px) }
+  .creation-cards button { aspect-ratio: 1.1 }
+}
+@media (max-width: 700px) {
+  #test-dialog[open] { grid-template-columns: 1fr; grid-template-rows: auto 42px minmax(0,1fr) auto auto }
+  #test-dialog > :not(.test-rail) { grid-column: 1 }
+  .test-rail { grid-row: 1; padding: 0 10px 8px; border-bottom: 1px solid var(--line) }
+  .test-rail .row { height: 46px }
+  #test-target { flex-wrap: wrap }
+  #test-target select { max-width: 100% }
+  #test-target span { width: 100%; order: 1 }
+  .catalog-body:has(td[data-label]) .catalog-table thead { display: none }
+  .catalog-body:has(td[data-label]) :is(table,tbody) { display: block }
+  .catalog-body tr:has(td[data-label]) { display: grid; grid-template-columns: 1fr 1fr; padding: 8px; border-bottom: 1px solid var(--line) }
+  .catalog-body tr td[data-label] { min-width: 0; max-width: none; border: 0; padding: 4px }
+  .catalog-body td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 11px; color: var(--muted); border: 0; width: auto; height: auto }
+  .catalog-body td[data-label]:first-child { grid-column: 1 / -1 }
+  #test-nav { display: flex; overflow: auto; padding-top: 6px }
+  #test-nav button[data-test] { width: auto; margin: 0; height: 32px; font-size: 13px; gap: 5px }
+  #test-dialog > .dialog-content, .catalog-tools { padding: 10px }
+  #api-modes { gap: 16px; padding: 0 12px }
+  #api-page h1 { font-size: 19px }
+  .creation-cards { gap: 10px }
+  .creation-cards span { font-size: 12px }
+  .creation-cards svg { width: 32px; height: 32px }
+}

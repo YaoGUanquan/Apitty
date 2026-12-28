@@ -161,7 +161,9 @@ fn router(state: Arc<Server>) -> Router {
                         "\n",
                         include_str!("../ui/scenarios.css"),
                         "\n",
-                        include_str!("../ui/outputs.css")
+                        include_str!("../ui/outputs.css"),
+                        "\n",
+                        include_str!("../ui/design.css")
                     ),
                 )
             }),
@@ -200,7 +202,9 @@ fn router(state: Arc<Server>) -> Router {
                         "\n;",
                         include_str!("../ui/scenarios.js"),
                         "\n;",
-                        include_str!("../ui/outputs.js")
+                        include_str!("../ui/outputs.js"),
+                        "\n;",
+                        include_str!("../ui/design.js")
                     ),
                 )
             }),

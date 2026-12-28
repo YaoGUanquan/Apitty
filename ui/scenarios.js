@@ -105,6 +105,7 @@
     const metadata = row(host);
     const module = field(metadata, '模块', data.module);
     const priority = field(metadata, '优先级', data.priority || 'P1', ['P0', 'P1', 'P2', 'P3'].map(p => [p,p]));
+    const tags = list(metadata, '标签', data.tags, '多个用逗号隔开');
     const deps = list(metadata, '依赖用例 ID', data.depends_on, '多个用逗号隔开');
     const smoke = field(metadata, '冒烟范围', String(data.smoke ?? false), [['false', '不加入'], ['true', '加入']]);
     const content = element('div'), output = element('div', 'sc-output');
@@ -193,7 +194,7 @@
     }
     function config() {return {environment:val(env),origin:val(origin),rules:selected(rules)};}
     function read() {
-      const item = {...data, kind:mode.value, id:val(caseId), name:val(title), module:val(module), priority:priority.value, depends_on:split(deps), smoke:smoke.value === 'true'};
+      const item = {...data, kind:mode.value, id:val(caseId), name:val(title), module:val(module), priority:priority.value, tags:split(tags), depends_on:split(deps), smoke:smoke.value === 'true'};
       if (!item.id || !item.name) throw new Error('请输入用例 ID 和名称。');
       if (mode.value === 'scenario') {
         delete item.rules;

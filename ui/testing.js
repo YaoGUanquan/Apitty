@@ -1,10 +1,21 @@
-(() => {
+const automation = (() => {
   const dialog = $('test-dialog'), output = $('test-results');
   const start = $('test-start'), stop = $('test-stop');
+  const target = element('select');
+  target.setAttribute('aria-label','测试接口');
+  const targetUrl = element('span','truncate');
+  const targetEnv = element('small');
+  $('test-target').append(target,targetUrl,targetEnv);
+  target.onchange = () => {
+    const saved = requests.find(item => item.id === Number(target.value));
+    targetUrl.textContent = saved?.url || requestAddress.display() || '请选择已保存的接口或先填写地址';
+    targetUrl.title = targetUrl.textContent;
+    controls();
+  };
   const labels = {load: '压力测试', cases: '黑盒用例', whitebox:'白盒测试', coverage: '行覆盖率'};
   const commands = {load: '开始压测', cases: '执行用例', whitebox:'运行项目测试', coverage: '检查覆盖率'};
   const running = result => ['running', 'stopping'].includes(result?.phase);
-  let active = 'load', timer, selected, busy, view = 0, reportRead = 0;
+  let active = 'scenario', timer, selected, busy, view = 0, reportRead = 0;
   let checking = false, stopping = false, readingFile = false, syncError = '';
   const last = {}, errors = {};
   const sample = [
@@ -12,7 +23,32 @@
     {name: '空值边界', query: {page: ''}, expect: {status: 200, json_equals: {'/query/page': ''}}}
   ];
   $('case-input').value = JSON.stringify([{name: '默认输入', variables: {}}], null, 2);
-  $('case-example').onclick = () => { $('case-input').value = JSON.stringify(sample, null, 2); };
+  const input = $('case-input'), preview = element('div','catalog-body');
+  input.before(preview);
+  function previewCases() {
+    let cases;
+    try { cases = JSON.parse(input.value); } catch { /* Show an inline hint while editing. */ }
+    if (!Array.isArray(cases) || !cases.length || cases.length > 50 || cases.some(c => !c || typeof c !== 'object' || Array.isArray(c))) {
+      preview.replaceChildren(element('p','fail','请输入包含 1–50 个用例对象的 JSON 数组。'));
+      return;
+    }
+    const table = element('table','catalog-table');
+    const head = table.createTHead().insertRow();
+    for (const title of ['用例名称','覆盖项','预期 HTTP','字段断言']) head.append(element('th','',title));
+    const body = table.createTBody();
+    cases.forEach((c,i) => {
+      const tr = body.insertRow();
+      const overrides = ['variables','query','headers','body'].filter(k=>Object.hasOwn(c,k));
+      for (const text of [c.name || `用例 ${i+1}`,overrides.join(' · ') || '沿用接口',
+        c.expect ? c.expect.status || '2xx' : '沿用接口', c.expect ? Object.keys(c.expect.json_equals || {}).length : '沿用接口']) {
+        tr.insertCell().textContent = typeof text === 'object' ? '格式错误' : String(text);
+      }
+    });
+    preview.replaceChildren(table);
+  }
+  input.oninput = previewCases;
+  previewCases();
+  $('case-example').onclick = () => { input.value = JSON.stringify(sample, null, 2); previewCases(); };
   $('cov-file').onchange = () => perform(async () => {
     const file = $('cov-file').files[0];
     if (!file) return;
@@ -53,7 +89,9 @@
   }
   function controls() {
     const live = active === 'load' && running(last.load);
-    start.disabled = !!busy || live || (active === 'load' && checking) || (active === 'coverage' && readingFile)
+    target.disabled = !!busy || live;
+    start.disabled = !!busy || live || (['load','cases'].includes(active) && !target.value && !requestAddress.value().trim())
+      || (active === 'load' && checking) || (active === 'coverage' && readingFile)
       || (active === 'whitebox' && !$('test-profile').value);
     $('cov-file').disabled = $('cov-data').disabled = readingFile || busy === 'coverage';
     stop.hidden = !live;
@@ -127,6 +165,12 @@
       if (view === currentView && read === reportRead) output.replaceChildren(element('p', 'fail', error.message));
     }
   }
+  function rowReports() {
+    const bar = element('div','row catalog-tools');
+    bar.append(element('strong','','专项测试报告'),element('div','spacer'),
+      button('套件与提测报告','border',()=>delivery.report(),'layers'));
+    return bar;
+  }
   async function reportList(currentView) {
     const host = $('test-reports');
     host.replaceChildren(element('p', '', '正在读取报告…'));
@@ -138,7 +182,7 @@
       return;
     }
     if (view !== currentView) return;
-    host.replaceChildren();
+    host.replaceChildren(rowReports());
     if (!reports.length) host.append(element('p', '', '完成测试后，最近 100 份报告将显示在这里。'));
     for (const r of reports) {
       const row = button('', 'test-row', () => readReport(r.report_id));
@@ -178,11 +222,22 @@
     for (const tab of $('test-nav').children) {
       const on = tab.dataset.test === mode;
       tab.setAttribute('aria-pressed', String(on));
-      $('test-' + tab.dataset.test).hidden = !on;
+      const panel = $('test-' + tab.dataset.test);
+      if (panel) panel.hidden = !on;
+      if (on) $('test-title').textContent = tab.textContent;
     }
     $('test-target').hidden = !['load','cases'].includes(mode);
     $('save-defaults').hidden = !['load','coverage'].includes(mode);
-    start.hidden = mode === 'reports';
+    start.hidden = !Object.hasOwn(commands, mode);
+    const catalog = ['scenario','request','manual','security','suites'].includes(mode);
+    $('test-catalog').hidden = !catalog;
+    $('test-search').parentElement.hidden = !catalog;
+    $('test-new').hidden = !catalog;
+    $('run-batch').hidden = $('batch-note').hidden = mode !== 'batch';
+    start.parentElement.hidden = catalog;
+    $('test-results').hidden = catalog || mode === 'batch';
+    if (catalog) renderCatalog(mode);
+    if (mode === 'batch' && !$('run-batch').classList.contains('busy')) perform(prepareBatch);
     start.textContent = commands[mode] || '';
     if (mode === 'whitebox') profiles(view);
     if (mode === 'reports') reportList(view);
@@ -218,15 +273,26 @@
     schedulePoll();
   }
   for (const tab of $('test-nav').children) tab.onclick = () => show(tab.dataset.test);
-  $('open-tests').onclick = () => perform(async () => {
-    const defaults = await call('get_test_settings');
-    for (const [key,value] of Object.entries(defaults)) $('test-' + key).value = value;
-    $('test-target').replaceChildren(methodLabel($('method').value),
-      element('span', 'truncate', requestAddress.value() || '请先在编辑器填写接口地址'),
-      element('small','', $('environment').value || '无环境'));
-    dialog.showModal();
-    show(active);
-  }, $('open-tests'));
+  function open(mode = 'scenario') {
+    return perform(async () => {
+      const defaults = await call('get_test_settings');
+      for (const [key,value] of Object.entries(defaults)) $('test-' + key).value = value;
+      target.replaceChildren(new Option(`当前草稿 · ${$('method').value}`, ''),
+        ...requests.map(item => new Option(`${item.method} · ${item.collection} / ${item.name}`, item.id)));
+      targetEnv.textContent = $('environment').value || '无环境';
+      target.onchange();
+      show(mode);
+      dialog.showModal();
+    }, $('open-tests'));
+  }
+  $('open-tests').onclick = () => open();
+  $('test-refresh').onclick = () => show(active);
+  $('test-new').onclick = () => perform(() => active === 'suites' ? delivery.loadPlan() : delivery.openCase({kind:active}));
+  const symbols = ['paper','flow','layers','gear','check','run','pulse','box','panel','sliders','clock'];
+  Array.from($('test-nav').children).forEach((tab,i) => tab.prepend(icon(symbols[i])));
+  document.addEventListener('close', event => {
+    if (event.target.id === 'delivery-dialog' && dialog.open && !$('test-catalog').hidden) renderCatalog(active);
+  }, true);
   dialog.onclose = () => {
     ++view;
     clearTimeout(timer);
@@ -253,7 +319,7 @@
         last.coverage = await call('check_coverage', {...settings(),report:$('cov-data').value,
           name:$('cov-file').files[0]?.name, file_filter:$('cov-filter').value,run_id:number('cov-run')});
       } else {
-        const input = {request:requestOfEditor(),...runContext()};
+        const input = target.value ? {id:Number(target.value),...runContext()} : {request:requestOfEditor(),...runContext()};
         if (mode === 'load') {
           last.load = await call('start_load_test',{...input,...settings()});
         } else {
@@ -303,4 +369,102 @@
       ext: 'json', content: JSON.stringify(selected)
     }), $('test-export'));
   };
+  function filter(title, entries) {
+    const el = element('select');
+    el.setAttribute('aria-label',title);
+    el.add(new Option(title,''));
+    for (const [value,label] of entries) el.add(new Option(label,value));
+    return el;
+  }
+  function renderCatalog(mode) {
+    const host = element('div');
+    $('test-catalog').replaceChildren(host);
+    const suites = mode === 'suites';
+    const tools = element('div','row catalog-tools');
+    const find = $('test-search');
+    if (find.dataset.mode !== mode) find.value = '';
+    find.dataset.mode = mode;
+    const priority = filter('全部优先级',['P0','P1','P2','P3'].map(p=>[p,p]));
+    const result = filter('全部结果',[['new','未测'],...Object.entries(delivery.statuses)]);
+    const count = element('strong');
+    const tab = element('span','catalog-tab',suites?'全部套件':'全部用例');
+    tools.append(tab,button('测试报告','',()=>show('reports')),element('span','spacer'),
+      button('批量运行','border',()=>delivery.runSuite(),'run'),
+      button(suites?'管理计划':'新建用例','primary',()=>suites?delivery.open('plans'):$('test-new').click(),'add'));
+    const filters = element('div','row catalog-tools');
+    filters.append(count,element('span','spacer'));
+    if (!suites) filters.append(priority,result);
+    const body = element('div','catalog-body'), foot = element('div','catalog-foot');
+    host.append(tools,filters,body,foot);
+    let items = [];
+    const draw = () => {
+      const term = find.value.trim().toLowerCase();
+      const shown = items.filter(c => (suites || (c.kind === mode && (!priority.value || c.priority === priority.value)
+        && (!result.value || (c.status || 'new') === result.value))) &&
+        [c.id,c.name,c.suite,c.module,c.plan,c.environment,c.tags].join(' ').toLowerCase().includes(term));
+      count.textContent = `${$('test-title').textContent}（${shown.length}）`;
+      renderTable(body, shown, suites);
+    };
+    find.oninput = priority.onchange = result.onchange = draw;
+    async function load() {
+      foot.replaceChildren(element('p','','正在加载…'));
+      try {
+        if (suites) {
+          const {plans} = await call('qa_list_plans');
+          items = plans.map(p=>({...p,plan:p.key,created:p.created_ms}));
+          foot.replaceChildren();
+        } else {
+          const page = await call('case_catalog',{kind:mode,offset:items.length});
+          items.push(...page.items);
+          foot.replaceChildren();
+          if (page.more) foot.append(button(`加载更多 · 已读取 ${items.length} 条用例`,'link',load));
+        }
+        if (host.isConnected) draw();
+      } catch (error) {
+        foot.replaceChildren(element('p','fail',error.message),button('重试','border',load));
+      }
+    }
+    load();
+  }
+  function renderTable(host, rows, suites = false) {
+    const table = element('table','catalog-table');
+    const head = table.createTHead().insertRow();
+    const titles = suites ? ['套件名称','版本','保存时间','操作'] : ['用例名称','优先级','标签','运行环境','最近运行结果','测试套件','操作'];
+    for (const title of titles) head.append(element('th','',title));
+    const list = table.createTBody();
+    const date = ms => new Date(ms).toLocaleString();
+    for (const c of rows) {
+      const tr = list.insertRow();
+      const cell = (value, cls='') => {
+        const td = tr.insertCell(); td.className = cls;
+        td.dataset.label = titles[td.cellIndex];
+        td.append(value || '—'); return td;
+      };
+      const edit = () => perform(()=>suites ? delivery.loadPlan(c.plan,c.version) : delivery.openCase(c));
+      const name = button(c.name || c.plan,'case-name',edit);
+      name.title = `编辑 · ${c.name || c.plan}`;
+      const title = cell(name);
+      if (c.module) title.append(element('small','',c.module));
+      if (suites) {
+        cell('v'+c.version); cell(date(c.created));
+      } else {
+        cell(c.priority,'case-priority'); cell(c.tags.join('、'));
+        cell(c.target || c.environment);
+        const status = c.report ? button(delivery.statuses[c.status] || c.status,'case-state',()=>delivery.report(c.report)) : element('span','case-state','未测');
+        status.dataset.state = c.status || 'new';
+        const lastRun = cell(status);
+        if (c.time) lastRun.append(element('small','',date(c.time)));
+        cell(`${c.suite || c.plan} · v${c.version}`);
+      }
+      const actions = element('div','row');
+      actions.append(button('编辑','icon',edit,'edit'),button('运行整个套件 · 先预览','icon',()=>perform(async()=>{
+        const suite = await call('qa_get_plan',{plan:c.plan,version:c.version});
+        await delivery.runSuite(suite);
+      }),'run'));
+      cell(actions);
+    }
+    host.replaceChildren(table);
+    if (!rows.length) host.append(element('p','catalog-empty','暂无匹配项。新建用例并保存计划后，可在这里查看和运行。'));
+  }
+  return {open, renderTable};
 })();

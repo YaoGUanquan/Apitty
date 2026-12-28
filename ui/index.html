@@ -41,6 +41,10 @@
     <symbol id="flow" viewBox="0 0 24 24"><path d="M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4"/></symbol>
     <symbol id="import" viewBox="0 0 24 24"><path d="M3 15v5h18v-5M12 3v13m-5-5 5 5 5-5"/></symbol>
     <symbol id="stars" viewBox="0 0 24 24"><path d="m10 4 2.5 7 6 2-6 2-2.5 7-2.5-7-6-2 6-2L10 4ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
+    <symbol id="paper" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4"/></symbol>
   </svg>
 
   <header>
@@ -55,7 +59,7 @@
     </div>
     <button id="open-batch" aria-label="批量测试" title="批量测试"><svg><use href="#run"/></svg><span>批量测试</span></button>
     <button id="open-delivery" title="提测 · 计划、文档、复测与存储设置" aria-label="提测与验收"><svg><use href="#check"/></svg><span>提测</span></button>
-    <button id="open-tests" title="测试中心 · 压测、黑盒、白盒" aria-label="测试中心"><svg><use href="#pulse"/></svg><span>测试中心</span></button>
+    <button id="open-tests" title="自动化测试 · 用例、压测、黑盒、白盒与报告" aria-label="自动化测试"><svg><use href="#pulse"/></svg><span>自动化测试</span></button>
     <button id="open-traffic" title="流量分析" aria-label="流量分析"><svg><use href="#flow"/></svg><span>流量</span></button>
     <button id="open-ai" aria-pressed="false" title="AI 助手" aria-label="AI 助手"><svg><use href="#stars"/></svg><span>AI 助手</span></button>
     <button id="toolbar-update" class="icon" title="检查更新" aria-label="检查更新" aria-haspopup="dialog"><svg><use href="#upgrade"/></svg></button>
@@ -78,6 +82,7 @@
         <button class="danger" id="delete-selected" disabled>删除所选</button>
       </div>
       <div id="sidebar-list"></div>
+      <div id="resources"></div>
       <button id="open-import" class="border" title="导入 Apifox、Postman 或 OpenAPI"><svg><use href="#import"/></svg>导入接口</button>
       <div id="new-actions" class="row">
         <button id="new-side" class="border"><svg><use href="#add"/></svg>新建接口</button>
@@ -90,6 +95,12 @@
         <nav id="tabs" aria-label="打开的请求"></nav>
         <button class="icon" id="new" title="新建请求" aria-label="新建请求"><svg><use href="#add"/></svg></button>
       </div>
+      <nav class="nav" id="api-modes" aria-label="接口视图">
+        <button data-mode="document">文档</button><button data-mode="edit">编辑</button>
+        <button data-mode="debug">调试</button><button data-mode="cases">测试用例</button>
+        <button data-mode="mock">Mock</button>
+      </nav>
+      <section id="api-page" hidden></section>
       <section id="editor" aria-label="请求编辑器">
         <div class="row title-row">
           <svg><use href="#folder"/></svg>
@@ -125,7 +136,7 @@
           <button data-edit="headers">请求头<span></span></button>
           <button data-edit="body">请求体<span></span></button>
           <button data-edit="expect">断言<span></span></button>
-          <button data-edit="docs">文档</button>
+          <button data-edit="docs">说明与示例</button>
           <button data-edit="settings">设置</button>
         </nav>
         <div id="edit-content">
@@ -315,16 +326,38 @@
     </div>
     <div class="actions"><button class="dismiss">取消</button><button id="ai-save" class="primary">保存设置</button></div>
   </dialog>
-  <dialog id="test-dialog">
-    <div class="row"><h2>测试中心</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
-    <nav id="test-nav" class="nav" aria-label="测试类型">
-      <button data-test="load" aria-pressed="true">压力测试</button>
-      <button data-test="cases">黑盒用例</button>
-      <button data-test="whitebox">白盒测试</button>
-      <button data-test="coverage">覆盖率</button>
-      <button data-test="reports">测试报告</button>
-    </nav>
+  <dialog id="test-dialog" aria-label="自动化测试">
+    <div class="test-rail">
+      <div class="row"><h2>自动化测试</h2><button id="test-new" class="icon" title="新建用例" aria-label="新建用例"><svg><use href="#add"/></svg></button></div>
+      <label class="search"><svg><use href="#search"/></svg><input type="search" id="test-search" placeholder="搜索用例或套件" aria-label="搜索用例或套件"></label>
+      <nav id="test-nav" aria-label="测试类型">
+        <button data-test="request">单接口用例</button>
+        <button data-test="scenario">场景用例</button>
+        <button data-test="suites">测试套件</button>
+        <button data-test="security">权限回归</button>
+        <button data-test="manual">手工用例</button>
+        <button data-test="batch">批量测试</button>
+        <button data-test="load">压力测试</button>
+        <button data-test="cases">黑盒测试</button>
+        <button data-test="whitebox">白盒测试</button>
+        <button data-test="coverage">覆盖率</button>
+        <button data-test="reports">测试报告</button>
+      </nav>
+    </div>
+    <div class="row test-title"><svg><use href="#folder"/></svg><h2 id="test-title"></h2>
+      <button id="test-refresh" class="icon" title="刷新" aria-label="刷新"><svg><use href="#refresh"/></svg></button>
+      <button class="icon dismiss" aria-label="关闭自动化测试"><svg><use href="#close"/></svg></button>
+    </div>
     <div class="dialog-content">
+      <div id="test-catalog" hidden></div>
+      <div id="test-batch" hidden>
+        <p id="batch-desc"></p>
+        <div class="row batch-options">
+          <label><input type="checkbox" id="select-all">全选</label>
+          <label><input type="checkbox" id="stop-early">失败时停止</label>
+        </div>
+        <div id="batch-list"></div>
+      </div>
       <div class="row" id="test-target"></div>
       <div id="test-load">
         <div class="test-fields">
@@ -358,10 +391,12 @@
       <div id="test-results" aria-live="polite"></div>
     </div>
     <div class="actions">
+      <span id="batch-note" role="status" hidden></span>
       <button id="save-defaults" class="link">存为默认值</button>
       <div class="spacer"></div>
       <button id="test-export" class="border" hidden>导出 JSON</button>
       <button id="test-stop" class="danger border" hidden>停止压测</button>
+      <button class="primary" id="run-batch" hidden><svg><use href="#run"/></svg>开始测试</button>
       <button id="test-start" class="primary">开始压测</button>
     </div>
   </dialog>
@@ -390,18 +425,6 @@
       <div class="row"><div class="spacer"></div><button id="reset-vars">清除临时变量</button><button id="apply-vars" class="border">应用临时变量</button></div>
       </details>
     </div>
-  </dialog>
-  <dialog id="batch-dialog">
-    <div class="row"><h2>批量测试</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
-    <div class="dialog-content">
-      <p id="batch-desc"></p>
-      <div class="row batch-options">
-        <label><input type="checkbox" id="select-all">全选</label>
-        <label><input type="checkbox" id="stop-early">失败时停止</label>
-      </div>
-      <div id="batch-list"></div>
-    </div>
-    <div class="actions"><span id="batch-note" role="status"></span><div class="spacer"></div><button class="primary" id="run-batch"><svg><use href="#run"/></svg>开始测试</button></div>
   </dialog>
   <dialog id="mcp-dialog">
     <div class="row"><h2>通过 MCP 连接 Apitty</h2><button class="icon dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button></div>

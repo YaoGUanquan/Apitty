@@ -207,7 +207,7 @@ window.delivery = (() => {
     });
     draft.version = reply.version;
     dirty = false;
-    notify('已保存版本 v' + reply.version);
+    notify('已保存版本 v' + reply.version, dialog);
   }
   function keyValues(obj = {}) {
     const container = element('div', 'qa-pairs'),
@@ -381,6 +381,26 @@ window.delivery = (() => {
       dirty = true;
     };
     return field({ name: '计划名称', environment: '测试环境', build: '构建版本' }[name], box);
+  }
+  async function openCase(item) {
+    if (item.plan && (draft?.plan !== item.plan || draft.version !== item.version || dirty)) {
+      if (dirty && !await confirmAction('切换到已保存的用例？', '当前计划草稿尚未保存，继续将丢弃修改。')) return;
+      draft = await call('qa_get_plan', {plan:item.plan, version:item.version});
+      dirty = false;
+    }
+    draft ||= blank();
+    const data = item.plan ? draft.cases.find(c => c.id === item.id) : item;
+    if (!data) throw Error('用例已变更，请刷新列表。');
+    if (editors.has(data.kind)) editors.get(data.kind)(structuredClone(data), await open('scenarios'));
+    else caseForm(await open('plans'), data);
+  }
+  function runSuite(item) {
+    runDefaults = item ? {plan:item.plan,version:item.version,environment:item.environment || $('environment').value,build:item.build || ''} : {};
+    return open('run');
+  }
+  function report(id) {
+    selectedReport = id;
+    return open('reports');
   }
   async function plans(root) {
     draft ||= blank();
@@ -1150,5 +1170,5 @@ window.delivery = (() => {
   register('run', '发起提测', runPanel);
   register('reports', '结果与复测', reportsPanel);
   register('retention', '证据留存', retention);
-  return { call, register, edit, addCases, notify };
+  return { call, register, edit, addCases, notify, statuses, openCase, loadPlan, runSuite, report, open };
 })();

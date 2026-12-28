@@ -46,10 +46,11 @@ function methodLabel(method) {
   return node;
 }
 
-function notify(message) {
+function notify(message, host) {
   clearTimeout(noticeTimer);
   const notice = $('notice');
-  (document.querySelector('dialog[open]') || document.body).append(notice);
+  const modal = document.querySelector('dialog[open]:focus-within') || [...document.querySelectorAll('dialog[open]')].at(-1);
+  (host?.open ? host : modal || document.body).append(notice);
   notice.textContent = message;
   notice.hidden = false;
   noticeTimer = setTimeout(() => { notice.hidden = true; }, 4200);
@@ -194,6 +195,7 @@ function capture() {
 function requestOfEditor() {
   const d = capture();
   if (!d.url.trim()) {
+    if (!document.querySelector('dialog[open]')) design.mode('edit');
     $('url').focus();
     throw new Error('请填写接口路径或完整 URL');
   }
@@ -256,6 +258,7 @@ function renderEditor() {
   $('delete').hidden = !current.id;
   $('save-request').disabled = !!current.saving;
   editSection(current.section);
+  design.render();
   editorIndicators();
 }
 
@@ -284,6 +287,7 @@ $('format').onclick = () => {
 };
 
 function tabName(tab) {
+  if (tab.mode === 'create') return '新建…';
   return tab.draft.name.trim() || '未命名请求';
 }
 
@@ -295,7 +299,7 @@ function renderTabs() {
     const select = button('', '', () => selectTab(tab));
     select.title = tabName(tab);
     select.setAttribute('aria-pressed', String(tab === current));
-    select.append(methodLabel(tab.draft.method), element('span', 'tab-label', tabName(tab)));
+    select.append(tab.mode === 'create' ? icon('add') : methodLabel(tab.draft.method), element('span', 'tab-label', tabName(tab)));
     node.append(select, button('关闭请求', 'icon', () => closeTab(tab), 'close'));
     return node;
   }));
@@ -313,15 +317,15 @@ function selectTab(tab) {
   highlightSidebar();
 }
 
-function openTab({id, request, run, sampleMethod, dirty = false, section = 'query'} = {}) {
+function openTab({id, request, run, sampleMethod, dirty = false, section = 'query', mode = id ? 'document' : 'debug'} = {}) {
   if (tabs.length >= 16) return notify('已打开 16 个请求，请先关闭不再使用的标签。');
   if (current && !current.id && !current.run && !current.dirty && !current.busy && !current.uploading && !current.error && (request || run)) {
     tabs.splice(tabs.indexOf(current), 1);
   }
-  const tab = {id, run, sampleMethod, dirty, section, draft: draftOf(request), revision: 0, view: 'pretty'};
+  const tab = {id, run, sampleMethod, dirty, section, mode, draft: draftOf(request), revision: 0, view: 'pretty'};
   tabs.push(tab);
   selectTab(tab);
-  if (!request) $('url').focus();
+  if (!request && mode !== 'create') $('url').focus();
 }
 
 async function closeTab(tab) {
@@ -369,7 +373,7 @@ function sample(method) {
   });
 }
 
-$('new').onclick = $('new-side').onclick = () => openTab();
+$('new').onclick = $('new-side').onclick = () => openTab({mode:'create'});
 $('try-sample').onclick = () => sample(sampleMethods[0]);
 $('duplicate').onclick = () => {
   const draft = capture();
@@ -426,6 +430,7 @@ function selectSidebar(history) {
   $('history-tab').setAttribute('aria-pressed', String(history));
   $('collection-tab').setAttribute('aria-pressed', String(!history));
   $('new-actions').hidden = history;
+  $('resources').hidden = history;
   $('search-input').value = '';
   $('search-input').placeholder = history ? '搜索已加载的历史' : '搜索请求';
   $('search-input').setAttribute('aria-label', $('search-input').placeholder);
@@ -593,9 +598,11 @@ async function refresh() {
   const id = ++refreshId;
   const historyId = historyRefreshId;
   try {
-    const [saved, env, {samples}, layout] = await Promise.all([
-      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after'), call('list_samples'), call('library_layout')
+    const [saved, env, {samples}] = await Promise.all([
+      loadPages(id, 'requests', 'before'), loadPages(id, 'environments', 'after'), call('list_samples')
     ]);
+    if (id !== refreshId) return;
+    const layout = await call('library_layout');
     if (id !== refreshId) return;
     if (historyId === historyRefreshId) await refreshHistory();
     if (id !== refreshId) return;
@@ -630,6 +637,7 @@ $('collection-tab').onclick = () => selectSidebar(false);
 $('history-tab').onclick = () => selectSidebar(true);
 $('refresh-list').onclick = () => perform(async () => {
   await refresh();
+  await design.reload();
   const savedIds = new Set(requests.map(row => row.id));
   let detached = false;
   for (const open of tabs) {
@@ -760,7 +768,8 @@ function runContext() {
 
 $('send-request').onclick = () => perform(async () => {
   const tab = current;
-  if (tab.busy) return;
+  if (tab.busy || tab.mode === 'create') return;
+  if (tab.mode !== 'debug') design.mode('debug');
   const request = requestOfEditor();
   tab.busy = true;
   tab.run = tab.error = null;
@@ -882,8 +891,22 @@ $('select-all').onchange = () => {
   batchSelection();
 };
 $('batch-list').onchange = batchSelection;
-$('open-batch').onclick = () => perform(async () => {
-  await refresh();
+let preparingBatch = false;
+async function prepareBatch() {
+  if (preparingBatch) return;
+  preparingBatch = true;
+  $('batch-list').replaceChildren();
+  $('select-all').disabled = true;
+  batchSelection();
+  $('batch-desc').textContent = '正在读取已保存的请求…';
+  try {
+    await refresh();
+  } catch (error) {
+    $('batch-desc').textContent = '请求列表加载失败，请刷新重试。';
+    throw error;
+  } finally {
+    preparingBatch = false;
+  }
   $('batch-desc').textContent = `当前环境：${$('environment').value || '无环境'}。按列表顺序发送已保存的版本，包含已应用的临时变量。`;
   const list = $('batch-list');
   list.replaceChildren();
@@ -901,8 +924,8 @@ $('open-batch').onclick = () => perform(async () => {
   }
   $('select-all').disabled = !requests.length;
   batchSelection();
-  $('batch-dialog').showModal();
-}, $('open-batch'));
+}
+$('open-batch').onclick = () => automation.open('batch');
 
 $('run-batch').onclick = () => perform(async () => {
   const choices = batchChoices();
@@ -916,7 +939,7 @@ $('run-batch').onclick = () => perform(async () => {
     const data = await call('run_batch', {ids, ...runContext(), stop_on_failure: $('stop-early').checked});
     const note = `${data.passed} 通过 · ${data.failed} 失败 · ${data.skipped} 未执行`;
     $('batch-note').textContent = note;
-    if (!$('batch-dialog').open) notify(note);
+    if (!$('test-dialog').open || $('test-batch').hidden) notify(note);
     const results = new Map(data.results.map(row => [row.request_id, row]));
     for (const input of choices) {
       if (!input.checked) continue;
@@ -926,7 +949,7 @@ $('run-batch').onclick = () => perform(async () => {
         const open = button(`${result.passed ? '通过' : '失败'} ${result.status || '—'} · ${result.elapsed_ms} ms`,
           result.passed ? 'pass' : 'fail', () => perform(async () => {
             await openRun(result.id);
-            $('batch-dialog').close();
+            $('test-dialog').close();
           }));
         open.title = '打开测试详情';
         out.append(open);
@@ -964,6 +987,7 @@ document.onkeydown = event => {
   const action = {enter: 'send-request', s: 'save-request'}[event.key.toLowerCase()];
   if (action) {
     event.preventDefault();
+    if (current.mode === 'create' || (action === 'send-request' && current.mode === 'mock')) return;
     $(action).click();
   }
 };
@@ -991,7 +1015,7 @@ $('copy-cli').onclick = () => perform(() => copy($('cli-command').textContent));
 $('copy-mcp').onclick = () => perform(() => copy($('config').textContent));
 
 document.addEventListener('DOMContentLoaded', () => {
-  openTab();
+  openTab({mode:'create'});
   renderSidebar();
-  perform(refresh);
+  perform(refresh).then(design.reload);
 }, {once: true});
