@@ -2,6 +2,7 @@
 //! Each operation borrows a connection, never a cached result or transaction.
 
 mod deletion;
+pub mod library;
 mod reports;
 mod revisions;
 mod sql;
@@ -284,6 +285,17 @@ impl Store {
             params![env.name, serde_json::to_string(&env.variables)?],
         )?;
         Ok(env.clone())
+    }
+
+    pub fn initialize_workbench(&self) -> Result<()> {
+        if self.setting::<bool>("workbench.initialized")? {
+            return Ok(());
+        }
+        let mut db = self.db()?;
+        let tx = self.begin_write(&mut db, BUSY_TIMEOUT)?;
+        tx.execute_batch(include_str!("store/workbench.sql"))?;
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn list_envs_page(&self, limit: usize, after: Option<&str>) -> Result<Vec<Environment>> {

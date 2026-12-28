@@ -85,6 +85,7 @@ pub fn start() -> Result<()> {
     if cmd == "mcp" {
         return mcp::serve(&app);
     }
+    app.store.initialize_workbench()?;
     let port = args
         .get(1)
         .map(|v| v.parse())
@@ -217,6 +218,25 @@ fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
 
 impl App {
     pub fn workbench(&self, name: &str, args: Value) -> Result<Value> {
+        if name == "library_layout" {
+            return Ok(to_value(
+                self.store
+                    .setting::<crate::store::library::Layout>("library.layout")?,
+            )?);
+        }
+        if name == "library_edit" {
+            self.store.organize(parse(args)?)?;
+            return Ok(json!({"saved":true}));
+        }
+        if name == "update_skip" {
+            let version = args["version"].as_str().context("缺少版本号")?;
+            let version = semver::Version::parse(version)?.to_string();
+            self.store.set_setting("update.skipped", &version)?;
+            return Ok(json!({"skipped":version}));
+        }
+        if name == "update_skipped" {
+            return Ok(json!({"skipped":self.store.setting::<String>("update.skipped")?}));
+        }
         if name.starts_with("assistant_") {
             if name == "assistant_execute" {
                 return crate::assistant::execute(self, args);
