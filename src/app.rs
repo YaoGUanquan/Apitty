@@ -11,6 +11,7 @@ use std::{
 use url::Url;
 mod contracts;
 mod delivery;
+mod design;
 mod exchange;
 mod outputs;
 mod scenarios;
@@ -218,6 +219,12 @@ fn parse<T: DeserializeOwned>(args: Value) -> Result<T> {
 
 impl App {
     pub fn workbench(&self, name: &str, args: Value) -> Result<Value> {
+        if name.starts_with("design_") {
+            return design::handle(&self.store, name, args);
+        }
+        if name == "case_catalog" {
+            return design::catalog(&self.store, args);
+        }
         if name == "library_layout" {
             return Ok(to_value(
                 self.store
