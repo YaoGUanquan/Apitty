@@ -111,7 +111,7 @@
 | 任务 | 工作台入口 | MCP 工具 |
 | --- | --- | --- |
 | [发送 JSON、XML、ZIP 或 multipart](attachments.md) | 请求体 → 选择类型、文件和 MIME | `upload_attachment`、`delete_attachment`、`send_request` |
-| [Apifox、Postman 双向交换和前置 URL](imports.md) | 导入接口 → 预览；文档 → 导出到 Apifox / Postman | `preview_import`、`import_collection`、`export_collection`、`export_markdown` |
+| [Apifox、Postman 双向交换和前置 URL](imports.md) | 导入数据 → 预览；导出数据 → Apifox / Postman / Markdown | `preview_import`、`import_collection`、`export_collection`、`export_markdown` |
 | [提测、人工验收、报告和失败复测](delivery.md) | 提测 → 测试计划 / 发起提测 / 结果与复测 | `qa_save_plan`、`qa_preview`、`qa_run`、`qa_report`、`qa_export` |
 | [接口文档与契约用例](contracts.md) | 提测 → 契约文档 | `contract_preview`、`contract_apply`、`contract_generate`、`contract_export` |
 | [多步场景与授权安全回归](scenarios.md) | 提测 → 场景与权限 | `scenario_catalog`、`scenario_preview`、`qa_run` |

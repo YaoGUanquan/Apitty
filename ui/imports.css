@@ -13,9 +13,66 @@
 .import-entry strong { flex: 1 }
 .import-entry span:not(.method) { flex: 0.8; color: var(--muted) }
 .import-entry code { flex: 1.6; font: 12px var(--mono) }
-#exchange-dialog .fields { align-items: flex-end; flex-wrap: wrap }
-#exchange-dialog .fields label { flex: 1 1 170px; min-width: 0 }
-#exchange-dialog .fields select { display: block; margin-top: 5px; width: 100% }
-#import-dialog .import-prefix { display: flex; align-items: center; gap: 8px; cursor: pointer }
-#import-dialog .fields { align-items: flex-end; flex-wrap: wrap }
-#import-dialog .fields label { flex: 1 1 190px; max-width: none }
+.transfer-actions button { flex: 1; padding: 0 3px; font-size: 12px; gap: 4px }
+#open-export { color: var(--muted); background: transparent; border-style: dashed }
+#open-export svg { transform: rotate(180deg) }
+#open-export:hover { color: var(--accent); border-color: var(--accent) }
+:is(#import-dialog,#exchange-dialog) { width: min(910px,96vw); max-height: 94dvh }
+:is(#import-dialog,#exchange-dialog) > .row { padding: 18px 26px }
+:is(#import-dialog,#exchange-dialog) h2 { font-size: 20px }
+:is(#import-dialog,#exchange-dialog) .dialog-content { padding: 22px 26px }
+.transfer-section + .transfer-section { margin-top: 24px }
+.transfer-section h3, .import-result h3 { font-size: 15px; margin-bottom: 10px }
+.transfer-section > p { margin-top: -5px }
+.format-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px }
+.format-card { position: relative; height: 76px; padding: 12px; text-align: left; justify-content: flex-start; gap: 10px; border: 1px solid var(--edge); border-radius: 9px }
+.format-card[aria-pressed=true] { color: var(--accent); border-color: var(--accent); background: var(--active) }
+.format-card > svg { position: absolute; right: 6px; top: 5px; width: 14px; height: 14px }
+.format-card[aria-pressed=false] > svg { display: none }
+.format-mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 9px; color: white; font: 700 15px var(--mono) }
+.format-mark svg { width: 21px; height: 21px }
+.format-auto { background: #4665cb }
+.format-openapi { background: #427d21 }
+.format-postman { background: #e65c24 }
+.format-apifox { background: #df3a67 }
+.format-markdown { background: #213f39 }
+.format-label { display: grid; gap: 4px; white-space: normal }
+.format-label small, .import-select small { font-size: 11px; font-weight: 400; color: var(--muted) }
+#exchange-dialog .format-grid { grid-template-columns: repeat(3, minmax(0,1fr)) }
+#exchange-dialog .format-card { height: auto; flex-direction: column; text-align: center; padding: 14px 4px }
+.transfer-panel { padding: 15px; border: 1px solid var(--line); background: var(--surface); border-radius: 9px }
+.transfer-section .fields { align-items: flex-end; flex-wrap: wrap }
+.transfer-section .fields label { flex: 1 1 190px; min-width: 0; max-width: none }
+.transfer-section .fields select { display: block; margin-top: 5px; width: 100% }
+.transfer-env { flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; font-size: 12px }
+.transfer-env span:last-child { margin-left: auto; color: var(--muted) }
+.import-inputs { display: grid; grid-template-columns: 1fr 2fr; gap: 14px }
+.import-select { height: auto; min-height: 105px; border: 1px dashed var(--edge); flex-direction: column; background: var(--surface) }
+.import-select:hover { border-color: var(--accent) }
+.import-select strong { max-width: 100% }
+.import-select svg { color: var(--accent); width: 24px; height: 24px }
+#import-dialog .import-prefix { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; overflow-wrap: anywhere }
+#import-use-base { flex: none }
+#import-base:disabled { opacity: .65 }
+.import-result:not(:empty) { margin-top: 22px }
+.import-result .docs-markdown { margin-top: 12px; padding: 12px; background: var(--surface); border-radius: 7px; max-height: 35dvh; overflow: auto }
+@media (max-width: 850px) {
+  .format-grid { grid-template-columns: repeat(2, minmax(0,1fr)) }
+}
+@media (max-width: 550px) {
+  :is(#import-dialog,#exchange-dialog) > .row, :is(#import-dialog,#exchange-dialog) .dialog-content { padding: 14px }
+  .transfer-section + .transfer-section { margin-top: 18px }
+  .format-card { height: auto; min-height: 72px; gap: 6px; padding: 10px 6px }
+  .format-mark { width: 26px; height: 26px; font-size: 12px }
+  .format-mark svg { width: 16px; height: 16px }
+  .format-grid { gap: 6px }
+  .format-label { font-size: 12px }
+  .format-card > svg { width: 11px; height: 11px; right: 3px; top: 2px }
+  .import-inputs { grid-template-columns: minmax(0,1fr) }
+  .import-select { min-height: 55px; flex-direction: row; flex-wrap: wrap }
+  .transfer-panel { padding: 10px }
+  .transfer-env span:last-child { margin-left: 0 }
+  .import-entry { flex-wrap: wrap }
+  .import-entry code { flex: 1 1 100% }
+  .docs-dialog .actions .spacer { flex-basis: 100% }
+}
